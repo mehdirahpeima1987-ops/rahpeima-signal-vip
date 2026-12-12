@@ -234,4 +234,128 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     welcome_text = (
         "✨ **به دنیای تحلیل هوشمند خوش آمدید** ✨\n\n"
         f"سلام {update.effective_user.first_name} عزیز،\n"
-        "به ربات اختصاصی **مهدی راهپیما** (Me
+        "به ربات اختصاصی **مهدی راهپیما** (Mehdi Rahpeima) خوش آمدید. 👋\n\n"
+        "🚀 اینجا جایی است که بازارهای مالی با استفاده از ۱۰۰ اندیکاتور قدرتمند تحلیل می‌شوند.\n\n"
+        "🎁 **هدیه ویژه شما:**\n"
+        "✅ مشاهده قیمت‌ها: **رایگان**\n"
+        "🎯 دریافت سیگنال‌ها: **۱۰ بار رایگان**\n"
+        "👑 دسترسی نامحدود: **با خرید اشتراک VIP**"
+    )
+    photo_url = "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?q=80&w=1000&auto=format&fit=crop"
+    await update.message.reply_photo(photo=photo_url, caption=welcome_text, reply_markup=main_menu_keyboard(), parse_mode='Markdown')
+
+async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = update.message.text
+    user_id = update.effective_user.id
+    menu_buttons = [
+        "🇮🇷 بازارهای ایران", "🌍 بازارهای جهانی", "📊 تحلیل و سیگنال", "🐋 رصد نهنگ‌ها",
+        "💼 هولد و سرمایه‌گذاری", "💎 خرید اشتراک VIP", "👤 حساب کاربری من", "🥇 طلا و سکه",
+        "₿ رمزارزها ۱ تا ۵۰۰", "📈 نمودار و تحلیل", "📰 اخبار اقتصادی", "🔍 اسکن هوشمند روزانه",
+        "👑 نظر مهدی درباره بازار", "🤖 هوش مصنوعی", "🏦 نرخ سود و بهره جهانی", "🎁 دعوت دوستان",
+        "📊 عملکرد هفتگی", "🎓 آکادمی و کتابخانه", "📞 پشتیبانی", "⚙️ مدیریت"
+    ]
+    if text in menu_buttons:
+        context.user_data['awaiting_asset'] = None
+
+    if context.user_data.get('awaiting_asset'):
+        mode = context.user_data['awaiting_asset']
+        context.user_data['awaiting_asset'] = None
+        has_access, rem = check_user_access(user_id, user_id == ADMIN_ID)
+        if not has_access:
+            await update.message.reply_text("⚠️ سهمیه ۱۰ تحلیل تمام شد!", reply_markup=vip_plans_keyboard())
+            return
+        res = generate_mock_analysis(text, mode == 'hold')
+        if rem != "unlimited" and mode != 'hold': res += f"\n\n*(شما {rem} تحلیل رایگان دیگر دارید)*"
+        await update.message.reply_text(res, reply_markup=main_menu_keyboard())
+        return
+
+    if text == "📊 تحلیل و سیگنال":
+        context.user_data['awaiting_asset'] = 'trade'
+        await update.message.reply_text("📊 نماد دارایی را تایپ کنید (مثال: BTC)")
+    elif text == "💼 هولد و سرمایه‌گذاری":
+        context.user_data['awaiting_asset'] = 'hold'
+        await update.message.reply_text("💼 نماد دارایی برای هولد را تایپ کنید")
+    elif text == "💎 خرید اشتراک VIP":
+        await update.message.reply_text("💎 پلن‌های اشتراک را انتخاب کنید:", reply_markup=vip_plans_keyboard())
+    elif text == "🎓 آکادمی و کتابخانه":
+        await update.message.reply_text("📚 آکادمی:", reply_markup=academy_categories_keyboard())
+    elif text == "🎁 دعوت دوستان":
+        link = f"https://t.me/{context.bot.username}?start=ref_{user_id}"
+        refs = load_db().get(str(user_id), {}).get("referrals", 0)
+        await update.message.reply_text(f"🎁 دعوت‌ها: {refs}\n\n🔗 لینک شما:\n`{link}`", parse_mode='Markdown')
+    elif text == "⚙️ مدیریت":
+        if user_id == ADMIN_ID:
+            await update.message.reply_text("👑 **پنل مدیریت**", reply_markup=admin_panel_keyboard())
+        else:
+            await update.message.reply_text("شما دسترسی به این بخش ندارید.")
+    elif text == "🔙 بازگشت":
+        context.user_data['awaiting_asset'] = None
+        await update.message.reply_text("منوی اصلی.", reply_markup=main_menu_keyboard())
+    else:
+        await update.message.reply_text("این بخش به زودی فعال می‌شود... 🚧")
+
+async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    q = update.callback_query
+    await q.answer()
+    data = q.data
+    user = q.from_user
+    
+    if data.startswith("buy_"):
+        plan = PLANS.get(data.replace("buy_", ""))
+        if plan:
+            if plan.get("currency") == "تتر (USDT)":
+                t = f"🌍 **{plan['name']}** - {plan['price']} USDT\n\n💰 **ولت تتر:**\n`{USDT_WALLET}`\n🌐 **شبکه:** {USDT_NETWORK}\n\nپس از واریز:"
+            else:
+                t = f"📅 **{plan['name']}** - {plan['price']:,} تومان\n\n💳 **کارت:**\n`{CARD_NUMBER}`\nبه نام: {CARD_OWNER}\n\nپس از واریز:"
+            k = InlineKeyboardMarkup([[InlineKeyboardButton("✅ پرداخت کردم", callback_data=f"paid_{data.replace('buy_', '')}")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
+            await q.edit_message_text(t, reply_markup=k, parse_mode='Markdown')
+            
+    elif data.startswith("paid_"):
+        plan = PLANS.get(data.replace("paid_", ""))
+        await q.edit_message_text("⏳ درخواست ثبت شد. منتظر تایید باشید.")
+        await context.bot.send_message(chat_id=ADMIN_ID, text=f"🔔 **درخواست جدید**\n👤 {user.first_name}\n🆔 `{user.id}`\n📅 {plan['name']}", reply_markup=admin_approve_keyboard(user.id, data.replace("paid_", "")), parse_mode='Markdown')
+        
+    elif data.startswith("approve_"):
+        if user.id != ADMIN_ID: return 
+        _, target_id, _ = data.split("_")
+        activate_user_subscription(int(target_id))
+        await q.edit_message_text(f"✅ اشتراک {target_id} فعال شد.")
+        try: await context.bot.send_message(chat_id=int(target_id), text="🎉 اشتراک VIP شما فعال شد!")
+        except: pass
+        
+    elif data == "admin_stats":
+        if user.id != ADMIN_ID: return
+        db = load_db()
+        total_users = len(db)
+        active_subs = sum(1 for u in db.values() if u.get("subscribed", False))
+        await q.edit_message_text(f"📊 **آمار ربات**\n\n👥 کل کاربران: {total_users}\n👑 مشترکین VIP: {active_subs}", reply_markup=admin_panel_keyboard())
+        
+    elif data == "cat_wealth":
+        books = [[InlineKeyboardButton("📖 بابای پولدار", callback_data="book_1")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_academy")]]
+        await q.edit_message_text("💰 **روانشناسی ثروت**", reply_markup=InlineKeyboardMarkup(books))
+    elif data == "back_to_academy":
+        await q.edit_message_text("📚 **آکادمی**", reply_markup=academy_categories_keyboard())
+    elif data.startswith("book_"):
+        await q.edit_message_text("📖 به زودی...", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="cat_wealth")]]))
+    elif data == "back_to_main":
+        await q.edit_message_text("از دکمه‌های پایین استفاده کنید.")
+
+def main():
+    Thread(target=run_web, daemon=True).start()
+    app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("send_daily", send_daily_test)) 
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_main_buttons))
+    app.add_handler(CallbackQueryHandler(handle_callbacks))
+    
+    try:
+        tehran_tz = ZoneInfo("Asia/Tehran")
+        app.job_queue.run_daily(daily_broadcast, time=time(hour=11, minute=0, tzinfo=tehran_tz), days=tuple(range(7)))
+    except Exception as e:
+        print("JobQueue error:", e)
+        
+    print("🤖 ربات ابری با موفقیت روشن شد!")
+    app.run_polling()
+
+if __name__ == '__main__':
+    main()
