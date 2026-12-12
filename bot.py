@@ -129,7 +129,26 @@ def get_real_crypto_price(asset_input):
         print(f"CoinGecko Error: {e}")
     return None
 
-# --- منوی اصلی (Reply Keyboard) ---
+def get_iran_market_price(asset_key):
+    try:
+        url = "https://call1.tgju.org/ajax.json"
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'}
+        response = requests.get(url, headers=headers, timeout=10)
+        if response.status_code == 200:
+            data = response.json()
+            current = data.get("current", {})
+            mapping = {
+                "USD": "price_dollar_rl",
+                "XAUUSD": "geram18",
+                "GOLD_COIN": "sekeb"
+            }
+            key = mapping.get(asset_key)
+            if key and key in current:
+                return current[key]["p"]
+    except Exception as e:
+        print(f"TGJU Error: {e}")
+    return None
+
 def main_menu_keyboard():
     keyboard = [
         ["🌍 بازارهای جهانی", "🇮🇷 بازارهای ایران"],
@@ -142,7 +161,6 @@ def main_menu_keyboard():
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True, is_persistent=True)
 
-# --- زیرمنوهای شیشه‌ای (Inline Keyboard) ---
 def submenu_global():
     keyboard = [
         [InlineKeyboardButton("🏢 سهام اپل (AAPL)", callback_data="asset_AAPL")],
@@ -229,8 +247,17 @@ def generate_mock_analysis(asset_name, is_hold=False):
     ticker = normalize_asset_name(asset_name)
     score = random.randint(30, 95)
     
-    real_price = get_real_crypto_price(ticker)
-    price_text = f"💰 **قیمت لحظه‌ای:** ${real_price:,.2f}\n\n" if real_price else ""
+    real_price = None
+    price_text = ""
+
+    if ticker in ["USD", "XAUUSD", "GOLD_COIN"]:
+        real_price = get_iran_market_price(ticker)
+        if real_price:
+            price_text = f"💰 **قیمت لحظه‌ای:** {real_price} تومان\n\n"
+    else:
+        real_price = get_real_crypto_price(ticker)
+        if real_price:
+            price_text = f"💰 **قیمت لحظه‌ای:** ${real_price:,.2f}\n\n"
 
     if is_hold:
         hold_type = "🏦 هولد بلندمدت" if score > 70 else ("⏳ هولد میان‌مدت" if score > 50 else "⚡ هولد کوتاه‌مدت")
@@ -300,14 +327,12 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.message.reply_text("🥇 **طلا و انرژی**\nدسته مورد نظر:", reply_markup=submenu_energy())
     elif text == "🐋 رصد نهنگ‌ها":
         await update.message.reply_text("🐋 **رصد نهنگ‌ها**\n(به زودی فعال می‌شود)")
-    
     elif text == "🧠 تحلیل و سیگنال هوشمند":
         context.user_data['awaiting_asset'] = 'trade'
         await update.message.reply_text("🧠 **نام دارایی را تایپ کنید:**", reply_markup=main_menu_keyboard())
     elif text == "💼 هولد و سرمایه‌گذاری":
         context.user_data['awaiting_asset'] = 'hold'
         await update.message.reply_text("💼 **نام دارایی برای هولد را تایپ کنید:**", reply_markup=main_menu_keyboard())
-        
     elif text == "💎 خرید اشتراک VIP":
         await update.message.reply_text("💎 پلن‌های اشتراک:", reply_markup=vip_plans_keyboard())
     elif text == "🎁 دعوت دوستان":
@@ -340,11 +365,9 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         res = generate_mock_analysis(ticker, is_hold=False)
         if rem != "unlimited": res += f"\n\n*(شما {rem} تحلیل رایگان دیگر دارید)*"
         await q.edit_message_text(res, parse_mode='Markdown', reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
-        
     elif data == "search_crypto":
         await q.edit_message_text("🔍 **لطفاً نام ارز مورد نظر خود را تایپ کنید (مثلاً BTC):**")
         context.user_data['awaiting_asset'] = 'trade'
-        
     elif data.startswith("buy_"):
         plan = PLANS.get(data.replace("buy_", ""))
         if plan:
@@ -354,12 +377,10 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 t = f"📅 **{plan['name']}** - {plan['price']:,} تومان\n\n💳 **کارت:**\n`{CARD_NUMBER}`\nبه نام: {CARD_OWNER}\n\nپس از واریز:"
             k = InlineKeyboardMarkup([[InlineKeyboardButton("✅ پرداخت کردم", callback_data=f"paid_{data.replace('buy_', '')}")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
             await q.edit_message_text(t, reply_markup=k, parse_mode='Markdown')
-            
     elif data.startswith("paid_"):
         plan = PLANS.get(data.replace("paid_", ""))
         await q.edit_message_text("⏳ درخواست ثبت شد. منتظر تایید باشید.")
         await context.bot.send_message(chat_id=ADMIN_ID, text=f"🔔 **درخواست جدید**\n👤 {user.first_name}\n🆔 `{user.id}`\n📅 {plan['name']}", reply_markup=admin_approve_keyboard(user.id, data.replace("paid_", "")), parse_mode='Markdown')
-        
     elif data.startswith("approve_"):
         if user.id != ADMIN_ID: return 
         _, target_id, _ = data.split("_")
@@ -367,14 +388,12 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text(f"✅ اشتراک {target_id} فعال شد.")
         try: await context.bot.send_message(chat_id=int(target_id), text="🎉 اشتراک VIP شما فعال شد!")
         except: pass
-        
     elif data == "admin_stats":
         if user.id != ADMIN_ID: return
         db = load_db()
         total_users = len(db)
         active_subs = sum(1 for u in db.values() if u.get("subscribed", False))
         await q.edit_message_text(f"📊 **آمار ربات**\n\n👥 کل کاربران: {total_users}\n👑 مشترکین VIP: {active_subs}", reply_markup=admin_panel_keyboard())
-        
     elif data == "back_to_main":
         await q.edit_message_text("برای دسترسی به منو، از دکمه‌های پایین صفحه استفاده کنید.")
 
