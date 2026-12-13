@@ -16,7 +16,6 @@ CARD_NUMBER = "5859831222025123"
 CARD_OWNER = "سعیده قریبی"
 USDT_WALLET = "0xa3f8ec5d07f84e88838386942a38f36c93d20ec6"
 USDT_NETWORK = "BSC (BEP20)"
-WHALE_ALERT_API_KEY = os.environ.get("WHALE_ALERT_API_KEY", "")
 
 PLANS = {
     "1month": {"name": "۱ ماهه", "price": 3000000, "days": 30, "currency": "تومان"},
@@ -116,7 +115,6 @@ def get_real_crypto_price(asset_input):
     except Exception: pass
     return None
 
-# 🟢 دریافت قیمت‌های کامل بازار ایران (طلا، سکه، ارز، نقره)
 def get_iran_full_market():
     try:
         url = "https://call1.tgju.org/ajax.json"
@@ -139,7 +137,6 @@ def get_iran_full_market():
     except Exception: pass
     return None
 
-# 🟢 اخبار فارسی از cryptocurrency.cv
 def get_persian_news():
     try:
         url = "https://cryptocurrency.cv/api/news?lang=fa&limit=3"
@@ -153,28 +150,30 @@ def get_persian_news():
     except Exception: pass
     return "📰 در حال حاضر امکان دریافت اخبار فارسی وجود ندارد."
 
-# 🐋 رصد نهنگ‌ها (وصل شده به API واقعی)
+# 🟢 رصد نهنگ‌ها با سرویس رایگان (بدون نیاز به API Key)
 def get_whale_alerts():
-    if not WHALE_ALERT_API_KEY:
-        return "⚠️ **کلید API رصد نهنگ‌ها یافت نشد.**\n\nلطفاً از سایت `developer.whale-alert.io` یک کلید رایگان دریافت کنید و در تنظیمات Render (بخش Environment) با نام `WHALE_ALERT_API_KEY` ذخیره کنید."
     try:
-        url = f"https://api.whale-alert.io/v1/transactions?api_key={WHALE_ALERT_API_KEY}&min_value=1000000"
+        url = "https://cryptocurrency.cv/api/whale-alerts"
         response = requests.get(url, timeout=10)
         if response.status_code == 200:
-            txs = response.json().get("transactions", [])[:5]
-            if not txs: return "🐋 در حال حاضر تراکنش بزرگی (بالای ۱ میلیون دلار) ثبت نشده است."
-            text = "🐋 **رصد لحظه‌ای نهنگ‌ها:**\n\n"
-            for tx in txs:
-                text += f"🔹 انتقال **{tx['amount']:,} {tx['symbol']}** (${tx['amount_usd']:,})\n"
-                text += f"🌐 بلاکچین: {tx['blockchain']} | از: {tx['from']['owner']} به: {tx['to']['owner']}\n\n"
-            return text
-    except Exception: pass
-    return "🐋 خطا در دریافت اطلاعات نهنگ‌ها."
+            data = response.json()
+            if isinstance(data, list) and len(data) > 0:
+                text = "🐋 **رصد لحظه‌ای نهنگ‌ها (رایگان):**\n\n"
+                for item in data[:5]:
+                    coin = item.get('coin', 'نامشخص')
+                    amount = item.get('amount', 0)
+                    usd_value = item.get('usd_value', 0)
+                    text += f"🔹 انتقال **{amount:,} {coin}** (معادل ${usd_value:,.0f})\n"
+                return text
+            else:
+                return "🐋 در حال حاضر تراکنش بزرگی ثبت نشده است."
+    except Exception as e:
+        print(f"Whale Alert API Error: {e}")
+    return "🐋 خطا در دریافت اطلاعات نهنگ‌ها. لطفاً بعداً تلاش کنید."
 
 def get_global_interest_rates():
     return "🏦 **نرخ سود و بهره جهانی**\n\n🇺🇸 **فدرال رزرو (FED):** 5.50%\n🇪🇺 **بانک مرکزی اروپا (ECB):** 4.00%\n\n💵 **دلار:** صعودی\n🥇 **طلا:** نزولی\n₿ **کریپتو:** نزولی"
 
-# 🟢 شکار سکه‌های انفجاری (Top Gainers)
 def get_explosive_coins():
     try:
         url = "https://api.binance.com/api/v3/ticker/24hr"
@@ -193,6 +192,7 @@ def get_explosive_coins():
     except Exception: pass
     return "🚀 در حال حاضر امکان دریافت داده‌های لحظه‌ای وجود ندارد."
 
+
 def generate_daily_market_opinion():
     today_date = datetime.now().strftime("%Y-%m-%d")
     random.seed(today_date)
@@ -205,6 +205,7 @@ def generate_daily_market_opinion():
     trends = ["دلار در محدوده فعلی در حال تثبیت هست.", "طلا نشون میده که همچنان به عنوان یک دارایی امن مورد توجه است.", "بیت‌کوین روی سطوح حمایتی مهمی قرار داره."]
     advices = ["پیشنهاد من اینه که با حجم کم وارد بشید و حد ضرر رو فراموش نکنید.", "بهتره فعلاً صبر کنید تا شکست سطوح کلیدی رو ببینیم.", "امروز روز مناسبی برای نوسان‌گیری کوتاه‌مدته."]
     return f"👑 **تحلیل و نظر روزانه مهدی راهپیما**\n📅 تاریخ: {today_date}\n\n💵 **دلار:** {usd_text}\n🥇 **طلا (۱۸ عیار):** {gold_text}\n₿ **بیت‌کوین:** {btc_text}\n\n📊 **تحلیل بازار:**\n{random.choice(openings)}\n{random.choice(trends)}\n\n💡 **توصیه امروز:**\n{random.choice(advices)}"
+
 BOOKS = [
     {"id": "b1", "title": "بابای پولدار، بابای بی‌پول", "author": "رابرت کیوساکی", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/1"},
     {"id": "b2", "title": "روانشناسی پول", "author": "مورگان هاوزل", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/2"},
@@ -265,7 +266,6 @@ def submenu_forex():
         [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
     ])
 
-# 🟢 منوی کامل طلا و نقره (تمام موارد درخواستی)
 def submenu_energy(): 
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("💵 دلار آمریکا", callback_data="asset_USD"), InlineKeyboardButton("🥇 طلای ۱۸ عیار", callback_data="asset_XAUUSD")],
@@ -352,7 +352,6 @@ def normalize_asset_name(text):
     if text in ASSET_MAPPING: return ASSET_MAPPING[text]
     return text.upper()
 
-# 🟢 موتور تحلیل ۲۰ اندیکاتوره با دکمه چارت
 def generate_mock_analysis(asset_name, timeframe="1h"):
     ticker = normalize_asset_name(asset_name)
     score = random.randint(30, 95)
@@ -382,7 +381,6 @@ def generate_mock_analysis(asset_name, timeframe="1h"):
 
     signal = "🟢 **خرید (Buy)**" if score > 60 else ("🔴 **فروش (Sell)**" if score < 40 else "🟡 **خنثی (Neutral)**")
     
-    # لیست ۲۰ اندیکاتور
     indicators_list = ["RSI", "MACD", "EMA(50)", "EMA(200)", "VWAP", "Bollinger", "ATR", "ADX", "Ichimoku", "Fibonacci", "Stochastic", "OBV", "CCI", "MFI", "Parabolic SAR", "Supertrend", "Volume Profile", "Elliott Wave", "Pivot Points", "Donchian"]
     random.shuffle(indicators_list)
     top_3 = indicators_list[:3]
@@ -410,6 +408,7 @@ def generate_mock_analysis(asset_name, timeframe="1h"):
         f"📈 **پلن معاملاتی:**\n{trade_plan}"
     )
     return analysis_text, chart_btn
+
 
 async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
     users = get_all_users()
@@ -533,6 +532,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.message.reply_text(f"⏰ **تایم‌فریم تحلیل {ticker} را انتخاب کنید:**", reply_markup=timeframe_keyboard(ticker))
     else: await update.message.reply_text("لطفاً از دکمه‌های منو استفاده کنید. 🚧")
 
+    
 async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
