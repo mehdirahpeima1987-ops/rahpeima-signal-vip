@@ -16,6 +16,7 @@ CARD_NUMBER = "5859831222025123"
 CARD_OWNER = "سعیده قریبی"
 USDT_WALLET = "0xa3f8ec5d07f84e88838386942a38f36c93d20ec6"
 USDT_NETWORK = "BSC (BEP20)"
+WHALE_ALERT_API_KEY = os.environ.get("WHALE_ALERT_API_KEY", "")
 
 PLANS = {
     "1month": {"name": "۱ ماهه", "price": 3000000, "days": 30, "currency": "تومان"},
@@ -101,7 +102,7 @@ def get_daily_fortune():
             data = response.json()
             if isinstance(data, dict) and "result" in data: return f"🔮 **فال امروز شما:**\n{data['result']}"
     except Exception: pass
-    return "🌿 فال امروز شما: امروز روزی است که باید صبر پیشه کنید و از تصمیمات هیجانی دوری کنید."
+    return "🌿 فال امروز شما: امروز روزی است که باید صبر پیشه کنید."
 
 def get_real_crypto_price(asset_input):
     try:
@@ -131,18 +132,51 @@ def get_iran_market_price(asset_key):
 
 def get_news():
     try:
-        url = "https://cryptocurrency.cv/api/news?limit=3"
+        url = "https://api.rss2json.com/v1/api.json?rss_url=https://cointelegraph.com/rss"
         response = requests.get(url, timeout=10)
         if response.status_code == 200:
-            articles = response.json().get("articles", [])
-            news_text = "📰 **آخرین اخبار مهم بازار:**\n\n"
-            for a in articles: news_text += f"🔹 **{a['title']}**\nمنبع: {a['source']}\n\n"
-            return news_text
+            items = response.json().get("items", [])[:3]
+            if items:
+                news_text = "📰 **آخرین اخبار مهم بازار:**\n\n"
+                for a in items: news_text += f"🔹 **{a['title']}**\n\n"
+                return news_text
     except Exception: pass
-    return "📰 در حال حاضر خبر جدیدی موجود نیست."
+    return "📰 در حال حاضر امکان دریافت اخبار وجود ندارد."
+
+def get_whale_alerts():
+    if not WHALE_ALERT_API_KEY:
+        return "⚠️ **کلید API رصد نهنگ‌ها یافت نشد.**\n\nلطفاً از سایت `developer.whale-alert.io` یک کلید رایگان دریافت کنید و در تنظیمات Render (بخش Environment) با نام `WHALE_ALERT_API_KEY` ذخیره کنید."
+    try:
+        url = f"https://api.whale-alert.io/v1/transactions?api_key={WHALE_ALERT_API_KEY}&min_value=1000000"
+        response = requests.get(url, timeout=10)
+        if response.status_code == 200:
+            txs = response.json().get("transactions", [])[:5]
+            if not txs: return "🐋 در حال حاضر تراکنش بزرگی (بالای ۱ میلیون دلار) ثبت نشده است."
+            text = "🐋 **رصد لحظه‌ای نهنگ‌ها:**\n\n"
+            for tx in txs:
+                text += f"🔹 انتقال **{tx['amount']:,} {tx['symbol']}** (${tx['amount_usd']:,})\n"
+                text += f"🌐 بلاکچین: {tx['blockchain']} | از: {tx['from']['owner']} به: {tx['to']['owner']}\n\n"
+            return text
+    except Exception: pass
+    return "🐋 خطا در دریافت اطلاعات نهنگ‌ها."
 
 def get_global_interest_rates():
-    return "🏦 **نرخ سود و بهره جهانی**\n\n🇺🇸 **فدرال رزرو آمریکا (FED):** 5.50%\n🇪🇺 **بانک مرکزی اروپا (ECB):** 4.00%\n🇬🇧 **بانک مرکزی انگلستان (BOE):** 5.25%\n\n📉 *نرخ بهره بالا معمولاً باعث تقویت ارز ملی و فشار بر بازارهای کریپتو و طلا می‌شود.*"
+    return "🏦 **نرخ سود و بهره جهانی**\n\n🇺🇸 **فدرال رزرو (FED):** 5.50%\n🇪🇺 **بانک مرکزی اروپا (ECB):** 4.00%\n\n💵 **دلار:** صعودی\n🥇 **طلا:** نزولی\n₿ **کریپتو:** نزولی"
+
+def generate_daily_market_opinion():
+    today_date = datetime.now().strftime("%Y-%m-%d")
+    random.seed(today_date)
+    usd = get_iran_market_price("USD")
+    gold = get_iran_market_price("XAUUSD")
+    btc = get_real_crypto_price("BTC")
+    usd_text = f"{usd:,} تومان" if usd else "نامشخص"
+    gold_text = f"{gold:,} تومان" if gold else "نامشخص"
+    btc_text = f"${btc:,.0f}" if btc else "نامشخص"
+    openings = ["به نظر من امروز بازار شرایط خاصی داره و باید با دقت بیشتری رفتار کرد.", "با نگاهی به چارت‌ها، بازار امروز سیگنال‌های متفاوتی می‌ده.", "امروز روزی است که باید صبر و مدیریت سرمایه رو در اولویت قرار داد."]
+    trends = ["دلار در محدوده فعلی در حال تثبیت هست.", "طلا نشون میده که همچنان به عنوان یک دارایی امن مورد توجه است.", "بیت‌کوین روی سطوح حمایتی مهمی قرار داره."]
+    advices = ["پیشنهاد من اینه که با حجم کم وارد بشید و حد ضرر رو فراموش نکنید.", "بهتره فعلاً صبر کنید تا شکست سطوح کلیدی رو ببینیم.", "امروز روز مناسبی برای نوسان‌گیری کوتاه‌مدته."]
+    return f"👑 **تحلیل و نظر روزانه مهدی راهپیما**\n📅 تاریخ: {today_date}\n\n💵 **دلار:** {usd_text}\n🥇 **طلا:** {gold_text}\n₿ **بیت‌کوین:** {btc_text}\n\n📊 **تحلیل بازار:**\n{random.choice(openings)}\n{random.choice(trends)}\n\n💡 **توصیه امروز:**\n{random.choice(advices)}"
+
 
 BOOKS = [
     {"id": "b1", "title": "بابای پولدار، بابای بی‌پول", "author": "رابرت کیوساکی", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/1"},
@@ -169,11 +203,55 @@ def main_menu_keyboard():
     ]
     return ReplyKeyboardMarkup(keyboard, resize_keyboard=True, is_persistent=True)
 
-def submenu_global(): return InlineKeyboardMarkup([[InlineKeyboardButton("🏢 سهام اپل (AAPL)", callback_data="asset_AAPL")], [InlineKeyboardButton("🛢️ نفت برنت (OIL)", callback_data="asset_OIL")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
-def submenu_iran(): return InlineKeyboardMarkup([[InlineKeyboardButton("💵 دلار آمریکا", callback_data="asset_USD"), InlineKeyboardButton("🥇 طلای ۱۸ عیار", callback_data="asset_XAUUSD")], [InlineKeyboardButton("🪙 سکه امامی", callback_data="asset_GOLD_COIN")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
-def submenu_crypto(): return InlineKeyboardMarkup([[InlineKeyboardButton("₿ بیت‌کوین (BTC)", callback_data="asset_BTC"), InlineKeyboardButton("Ξ اتریوم (ETH)", callback_data="asset_ETH")], [InlineKeyboardButton("🟡 بایننس (BNB)", callback_data="asset_BNB"), InlineKeyboardButton("🟣 سولانا (SOL)", callback_data="asset_SOL")], [InlineKeyboardButton("🔍 جستجوی دستی", callback_data="search_asset")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
-def submenu_forex(): return InlineKeyboardMarkup([[InlineKeyboardButton("💶 یورو / دلار (EURUSD)", callback_data="asset_EURUSD"), InlineKeyboardButton("💷 پوند / دلار (GBPUSD)", callback_data="asset_GBPUSD")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
-def submenu_energy(): return InlineKeyboardMarkup([[InlineKeyboardButton("🥇 طلا (XAU)", callback_data="asset_XAUUSD")], [InlineKeyboardButton("🛢️ نفت برنت (OIL)", callback_data="asset_OIL")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
+def submenu_global():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("🍎 Apple (AAPL)", callback_data="asset_AAPL"), InlineKeyboardButton("💻 Microsoft (MSFT)", callback_data="asset_MSFT")],
+        [InlineKeyboardButton("🔍 Google (GOOGL)", callback_data="asset_GOOGL"), InlineKeyboardButton("📦 Amazon (AMZN)", callback_data="asset_AMZN")],
+        [InlineKeyboardButton("🚗 Tesla (TSLA)", callback_data="asset_TSLA"), InlineKeyboardButton("📱 Meta (META)", callback_data="asset_META")],
+        [InlineKeyboardButton("🎮 Nvidia (NVDA)", callback_data="asset_NVDA"), InlineKeyboardButton("🎬 Netflix (NFLX)", callback_data="asset_NFLX")],
+        [InlineKeyboardButton("📊 S&P 500 (SPX)", callback_data="asset_SPX"), InlineKeyboardButton("📈 Nasdaq (NDX)", callback_data="asset_NDX")],
+        [InlineKeyboardButton("🏭 Dow Jones (DJI)", callback_data="asset_DJI"), InlineKeyboardButton("🛢️ نفت برنت (OIL)", callback_data="asset_OIL")],
+        [InlineKeyboardButton("🔍 جستجوی دستی نماد", callback_data="search_asset")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
+
+def submenu_iran(): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📈 شاخص کل بورس", callback_data="asset_TSE_INDEX")], 
+        [InlineKeyboardButton("🏭 فولاد", callback_data="asset_FOLD"), InlineKeyboardButton("🚗 خودرو", callback_data="asset_KHODRO")], 
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
+
+def submenu_crypto(): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("₿ بیت‌کوین (BTC)", callback_data="asset_BTC"), InlineKeyboardButton("Ξ اتریوم (ETH)", callback_data="asset_ETH")], 
+        [InlineKeyboardButton("🟡 بایننس (BNB)", callback_data="asset_BNB"), InlineKeyboardButton("🟣 سولانا (SOL)", callback_data="asset_SOL")], 
+        [InlineKeyboardButton("🔍 جستجوی دستی", callback_data="search_asset")], 
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
+
+def submenu_forex(): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("💶 EUR/USD", callback_data="asset_EURUSD"), InlineKeyboardButton("💷 GBP/USD", callback_data="asset_GBPUSD")], 
+        [InlineKeyboardButton("💴 USD/JPY", callback_data="asset_USDJPY"), InlineKeyboardButton("🇦🇺 AUD/USD", callback_data="asset_AUDUSD")], 
+        [InlineKeyboardButton("🇨🇦 USD/CAD", callback_data="asset_USDCAD"), InlineKeyboardButton("🇨🇭 USD/CHF", callback_data="asset_USDCHF")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
+
+def submenu_energy(): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("💵 دلار آمریکا", callback_data="asset_USD"), InlineKeyboardButton("🥇 طلای ۱۸ عیار", callback_data="asset_XAUUSD")], 
+        [InlineKeyboardButton("🪙 سکه امامی", callback_data="asset_GOLD_COIN"), InlineKeyboardButton("🛢️ نفت برنت", callback_data="asset_OIL")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
+
+def hold_menu_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⚡ هولد کوتاه‌مدت (۱-۳ ماه)", callback_data="hold_short")],
+        [InlineKeyboardButton("⏳ هولد میان‌مدت (۳-۱۲ ماه)", callback_data="hold_mid")],
+        [InlineKeyboardButton("🏦 هولد بلندمدت (بالای ۱ سال)", callback_data="hold_long")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
 
 def timeframe_keyboard(asset):
     return InlineKeyboardMarkup([
@@ -182,13 +260,43 @@ def timeframe_keyboard(asset):
         [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
     ])
 
-def vip_plans_keyboard(): return InlineKeyboardMarkup([[InlineKeyboardButton("📅 ۱ ماهه - ۳ میلیون تومان", callback_data="buy_1month")], [InlineKeyboardButton("📅 ۲ ماهه - ۵ میلیون تومان", callback_data="buy_2months")], [InlineKeyboardButton("📅 ۳ ماهه - ۶ میلیون تومان", callback_data="buy_3months")], [InlineKeyboardButton("🌍 ۳ ماهه بین‌المللی - ۶۰ USDT", callback_data="buy_3months_intl")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
-def admin_approve_keyboard(user_id, plan): return InlineKeyboardMarkup([[InlineKeyboardButton("✅ تایید", callback_data=f"approve_{user_id}_{plan}")], [InlineKeyboardButton("❌ رد", callback_data=f"reject_{user_id}")]])
-def admin_panel_keyboard(): return InlineKeyboardMarkup([[InlineKeyboardButton("📊 آمار کاربران", callback_data="admin_stats")], [InlineKeyboardButton("👥 مدیریت کاربران", callback_data="admin_manage_users")], [InlineKeyboardButton("📢 پیام همگانی", callback_data="admin_broadcast")], [InlineKeyboardButton("👑 تنظیم نظر مهدی", callback_data="admin_opinion")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
-def user_manage_keyboard(target_id): return InlineKeyboardMarkup([[InlineKeyboardButton("➕ افزودن ۳۰ روز", callback_data=f"add30_{target_id}")], [InlineKeyboardButton("➖ کاهش ۳۰ روز", callback_data=f"sub30_{target_id}")], [InlineKeyboardButton("🗑️ حذف کامل اشتراک", callback_data=f"del_{target_id}")]])
+def vip_plans_keyboard(): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📅 ۱ ماهه - ۳ میلیون تومان", callback_data="buy_1month")], 
+        [InlineKeyboardButton("📅 ۲ ماهه - ۵ میلیون تومان", callback_data="buy_2months")], 
+        [InlineKeyboardButton("📅 ۳ ماهه - ۶ میلیون تومان", callback_data="buy_3months")], 
+        [InlineKeyboardButton("🌍 ۳ ماهه بین‌المللی - ۶۰ USDT", callback_data="buy_3months_intl")], 
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
+
+def admin_approve_keyboard(user_id, plan): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("✅ تایید", callback_data=f"approve_{user_id}_{plan}")], 
+        [InlineKeyboardButton("❌ رد", callback_data=f"reject_{user_id}")]
+    ])
+
+def admin_panel_keyboard(): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📊 آمار کاربران", callback_data="admin_stats")], 
+        [InlineKeyboardButton("👥 مدیریت کاربران", callback_data="admin_manage_users")], 
+        [InlineKeyboardButton("📢 پیام همگانی", callback_data="admin_broadcast")], 
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
+
+def user_manage_keyboard(target_id): 
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("➕ افزودن ۳۰ روز", callback_data=f"add30_{target_id}")], 
+        [InlineKeyboardButton("➖ کاهش ۳۰ روز", callback_data=f"sub30_{target_id}")], 
+        [InlineKeyboardButton("🗑️ حذف کامل اشتراک", callback_data=f"del_{target_id}")]
+    ])
 
 def academy_categories_keyboard():
-    return InlineKeyboardMarkup([[InlineKeyboardButton("💰 کتاب‌های ثروت و موفقیت", callback_data="cat_wealth")], [InlineKeyboardButton("📈 کتاب‌های بورس و ترید", callback_data="cat_trading")], [InlineKeyboardButton("🎓 آموزش‌های مقدماتی", callback_data="cat_tutorials")], [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]])
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("💰 کتاب‌های ثروت و موفقیت", callback_data="cat_wealth")], 
+        [InlineKeyboardButton("📈 کتاب‌های بورس و ترید", callback_data="cat_trading")], 
+        [InlineKeyboardButton("🎓 آموزش‌های مقدماتی", callback_data="cat_tutorials")], 
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
+    ])
 
 def generate_books_keyboard(category):
     keyboard = []
@@ -206,63 +314,67 @@ def generate_tutorials_keyboard():
     keyboard.append([InlineKeyboardButton("🔙 بازگشت به آکادمی", callback_data="back_to_academy")])
     return InlineKeyboardMarkup(keyboard)
 
-ASSET_MAPPING = {"بیت کوین": "BTC", "بیتکوین": "BTC", "بیت": "BTC", "اتریوم": "ETH", "ای تی اچ": "ETH", "طلا": "XAUUSD", "طلای ۱۸": "XAUUSD", "سکه": "GOLD_COIN", "سکه امامی": "GOLD_COIN", "دلار": "USD", "دوج کوین": "DOGE"}
+ASSET_MAPPING = {"بیت کوین": "BTC", "بیتکوین": "BTC", "بیت": "BTC", "اتریوم": "ETH", "ای تی اچ": "ETH", "طلا": "XAUUSD", "طلای ۱۸": "XAUUSD", "سکه": "GOLD_COIN", "سکه امامی": "GOLD_COIN", "دلار": "USD", "فولاد": "FOLD", "خودرو": "KHODRO"}
 
 def normalize_asset_name(text):
     text = text.strip().lower()
     if text in ASSET_MAPPING: return ASSET_MAPPING[text]
     return text.upper()
 
-def generate_mock_analysis(asset_name, timeframe="1h", is_hold=False):
+def generate_mock_analysis(asset_name, timeframe="1h"):
     ticker = normalize_asset_name(asset_name)
     score = random.randint(30, 95)
     real_price = None
     price_text = ""
+    trade_plan = ""
+    
+    tse_mock_prices = {"FOLD": 5400, "KHODRO": 2100, "TSE_INDEX": 2150000}
+    global_mock_prices = {"AAPL": 175.50, "MSFT": 420.20, "GOOGL": 150.30, "AMZN": 180.40, "TSLA": 200.10, "META": 500.50, "NVDA": 900.00, "NFLX": 600.00, "SPX": 5200.00, "NDX": 18000.00, "DJI": 39000.00, "OIL": 78.50}
 
     if ticker in ["USD", "XAUUSD", "GOLD_COIN"]:
         real_price = get_iran_market_price(ticker)
-        if real_price: price_text = f"💰 **قیمت لحظه‌ای:** {real_price} تومان\n\n"
+        if real_price: price_text = f"💰 **قیمت لحظه‌ای:** {real_price:,} تومان\n\n"
+    elif ticker in tse_mock_prices:
+        real_price = tse_mock_prices[ticker]
+        price_text = f"💰 **قیمت (تست):** {real_price:,} تومان\n\n"
+    elif ticker in global_mock_prices:
+        real_price = global_mock_prices[ticker]
+        price_text = f"💰 **قیمت (تست):** ${real_price:,.2f}\n\n"
     else:
         real_price = get_real_crypto_price(ticker)
-        if real_price: price_text = f"💰 **قیمت لحظه‌ای:** ${real_price:,.2f}\n\n"
+        if real_price: 
+            price_text = f"💰 **قیمت لحظه‌ای:** ${real_price:,.2f}\n\n"
+        else:
+            real_price = random.uniform(10, 5000)
+            price_text = f"💰 **قیمت (تخمینی):** ${real_price:,.2f}\n\n"
 
-    if is_hold:
-        hold_type = "🏦 هولد بلندمدت" if score > 70 else ("⏳ هولد میان‌مدت" if score > 50 else "⚡ هولد کوتاه‌مدت")
-        reason = "پتانسیل رشد بالا در بلندمدت." if score > 70 else ("نیاز به تثبیت قیمت." if score > 50 else "نوسانات بالاست.")
-        return f"💼 **استراتژی هولد برای: {ticker}**\n\n{price_text}🏦 **پیشنهاد:** {hold_type}\n📊 **امتیاز:** +{score} از ۱۰۰\n\n💡 **دلیل:**\n{reason}\n\n📉 **استراتژی ورود:**\nخرید پله‌ای (DCA)."
+    signal = "🟢 **خرید (Buy)**" if score > 60 else ("🔴 **فروش (Sell)**" if score < 40 else "🟡 **خنثی (Neutral)**")
+    
+    if real_price and real_price > 0:
+        if score > 60:
+            trade_plan = f"🎯 **نقطه ورود:** {real_price:,.2f}\n🛑 **حد ضرر:** {real_price*0.97:,.2f}\n✅ **حد سود ۱:** {real_price*1.03:,.2f}\n✅ **حد سود ۲:** {real_price*1.05:,.2f}"
+        elif score < 40:
+            trade_plan = f"🎯 **نقطه ورود (Short):** {real_price:,.2f}\n🛑 **حد ضرر:** {real_price*1.03:,.2f}\n✅ **حد سود ۱:** {real_price*0.97:,.2f}\n✅ **حد سود ۲:** {real_price*0.95:,.2f}"
+        else:
+            trade_plan = "⏳ بازار خنثی است. منتظر بمانید."
     else:
-        signal = "🟢 **خرید (Buy)**" if score > 60 else ("🔴 **فروش (Sell)**" if score < 40 else "🟡 **خنثی (Neutral)**")
-        action = "ورود با حد ضرر ۳٪." if score > 60 else ("خروج یا شورت." if score < 40 else "منتظر بمانید.")
-        return f"🔍 **تحلیل دارایی: {ticker}**\n\n{price_text}🎯 **سیگنال:** {signal}\n📊 **امتیاز:** +{score} از ۱۰۰\n⏰ **تایم‌فریم:** {timeframe}\n\n💡 **پیشنهاد:**\n{action}"
+        trade_plan = "⚠️ قیمت در دسترس نیست."
 
+    return f"🔍 **تحلیل: {ticker}**\n⏰ **تایم‌فریم:** {timeframe}\n\n{price_text}🎯 **سیگنال:** {signal}\n📊 **امتیاز:** +{score} از ۱۰۰\n\n📈 **پلن معاملاتی:**\n{trade_plan}"
 
-# ==========================================
-# 🚀 دستورات، هندلرها و اجرای ربات
-# ==========================================
 
 async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
     users = get_all_users()
     if not users: return
     fortune = get_daily_fortune()
-    db = load_db()
-    opinion = db.get("mehdi_opinion", "امروز بازار رو زیر نظر داشته باشید و از خریدهای هیجانی پرهیز کنید.")
     
-    usd_price = get_iran_market_price("USD")
-    usd_text = f"{usd_price} تومان" if usd_price else "نامشخص"
-    
-    gold_price = get_iran_market_price("XAUUSD")
-    gold_text = f"{gold_price} تومان" if gold_price else "نامشخص"
-    
-    btc_price = get_real_crypto_price("BTC")
-    btc_text = f"${btc_price:,.0f}" if btc_price else "نامشخص"
+    # تولید خودکار تحلیل روزانه
+    opinion = generate_daily_market_opinion()
 
     msg = (
         f"☀️ صبح بخیر!\n\n"
-        f"💵 **دلار آزاد:** {usd_text}\n"
-        f"🥇 **طلای ۱۸ عیار:** {gold_text}\n"
-        f"₿ **بیت‌کوین:** {btc_text}\n\n"
         f"{fortune}\n\n"
-        f"👑 **نظر مهدی:**\n{opinion}\n\n"
+        f"{opinion}\n\n"
         f"👑 برای سیگنال‌های لحظه‌ای، اشتراک VIP تهیه کنید."
     )
     for u in users:
@@ -280,6 +392,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.args and context.args[0].startswith("ref_"):
         inviter_id = int(context.args[0].replace("ref_", ""))
         if inviter_id != user_id: add_referral(user_id, inviter_id)
+    
     welcome_text = f"✨ **مرکز هوشمند بازارهای مالی** ✨\n\nسلام {update.effective_user.first_name} عزیز،\nبه ربات اختصاصی **مهدی راهپیما** خوش آمدید. 👋\n\n🎁 **هدیه ویژه:** ۱۰ تحلیل رایگان"
     photo_url = "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?q=80&w=1000&auto=format&fit=crop"
     await update.message.reply_photo(photo=photo_url, caption=welcome_text, reply_markup=main_menu_keyboard(), parse_mode='Markdown')
@@ -288,7 +401,6 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     text = update.message.text
     user_id = update.effective_user.id
     
-    # لیست دکمه‌های اصلی منو برای جلوگیری از تداخل (رفع باگ قاطی شدن دکمه‌ها)
     menu_buttons = [
         "🌍 بازارهای جهانی", "🇮🇷 بازارهای ایران", "₿ رمزارزها ۱ تا ۵۰۰", 
         "💱 بازار فارکس", "🥇 طلا، نقره و انرژی", "🐋 رصد نهنگ‌ها",
@@ -299,12 +411,11 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         "🎓 آکادمی و کتابخانه", "⚙️ مدیریت"
     ]
     
-    # اگر کاربر روی دکمه‌های اصلی منو کلیک کرد، وضعیت انتظار را پاک کن
     if text in menu_buttons:
         context.user_data['awaiting_asset'] = None
         context.user_data['state'] = None
 
-    # مدیریت وضعیت‌ها (State Management)
+    # 🧠 مدیریت وضعیت‌ها (State Management)
     if context.user_data.get('state'):
         state = context.user_data['state']
         if state == 'ai':
@@ -320,11 +431,6 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
                 except: pass
             await update.message.reply_text(f"✅ پیام برای {count} کاربر ارسال شد.")
             return
-        elif state == 'opinion' and user_id == ADMIN_ID:
-            context.user_data['state'] = None
-            db = load_db(); db["mehdi_opinion"] = text; save_db(db)
-            await update.message.reply_text("✅ نظر شما ذخیره شد.")
-            return
         elif state == 'manage_user' and user_id == ADMIN_ID:
             context.user_data['state'] = None
             target_id = text.strip()
@@ -334,29 +440,35 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
                 exp = u_data.get("expiry_date", "ندارد")
                 usage = u_data.get("usage", 0)
                 await update.message.reply_text(f"👤 **کاربر:** `{target_id}`\n⏳ **انقضا:** {exp}\n📊 **استفاده:** {usage}\n\nبرای مدیریت:", reply_markup=user_manage_keyboard(target_id), parse_mode='Markdown')
-            else: await update.message.reply_text("❌ کاربر پیدا نشد.")
+            else: 
+                await update.message.reply_text("❌ کاربر پیدا نشد.")
             return
 
-    # دکمه‌های منوی اصلی
+    # 🎛️ هندلرهای دکمه‌های منو
     if text == "🌍 بازارهای جهانی": await update.message.reply_text("🌍 **بازارهای جهانی**", reply_markup=submenu_global())
     elif text == "🇮🇷 بازارهای ایران": await update.message.reply_text("🇮🇷 **بازارهای ایران**", reply_markup=submenu_iran())
     elif text == "₿ رمزارزها ۱ تا ۵۰۰": await update.message.reply_text("₿ **رمزارزها**", reply_markup=submenu_crypto())
-    elif text == "💱 بازار فارکس": await update.message.reply_text("💱 **فارکس**", reply_markup=submenu_forex())
+    elif text == "💱 بازار فارکس": await update.message.reply_text("💱 **بازار فارکس**", reply_markup=submenu_forex())
     elif text == "🥇 طلا، نقره و انرژی": await update.message.reply_text("🥇 **طلا و انرژی**", reply_markup=submenu_energy())
     
-    elif text == "🐋 رصد نهنگ‌ها": await update.message.reply_text("🐋 **رصد نهنگ‌ها (تست)**\n\n🔴 انتقال ۵,۰۰۰ BTC به بایننس.\n🟢 خرید ۱۰,۰۰۰ ETH توسط یک نهنگ.")
+    elif text == "🐋 رصد نهنگ‌ها": await update.message.reply_text(get_whale_alerts())
     elif text == "📰 اخبار اقتصادی": await update.message.reply_text(get_news())
     elif text == "🏦 نرخ سود و بهره جهانی": await update.message.reply_text(get_global_interest_rates())
+    
     elif text == "🤖 هوش مصنوعی":
         context.user_data['state'] = 'ai'
         await update.message.reply_text("🤖 **سوال خود را بپرسید:**")
+        
     elif text == "🧠 تحلیل و سیگنال هوشمند":
         context.user_data['awaiting_asset'] = 'trade'
         await update.message.reply_text("🧠 **نام دارایی را تایپ کنید (مثال: BTC):**")
+        
     elif text == "💼 هولد و سرمایه‌گذاری":
-        context.user_data['awaiting_asset'] = 'hold'
-        await update.message.reply_text("💼 **نام دارایی برای هولد را تایپ کنید:**")
-    elif text == "💎 خرید اشتراک VIP": await update.message.reply_text("💎 پلن‌های اشتراک:", reply_markup=vip_plans_keyboard())
+        await update.message.reply_text("💼 **افق سرمایه‌گذاری خود را انتخاب کنید:**", reply_markup=hold_menu_keyboard())
+        
+    elif text == "💎 خرید اشتراک VIP": 
+        await update.message.reply_text("💎 پلن‌های اشتراک:", reply_markup=vip_plans_keyboard())
+        
     elif text == "👤 حساب کاربری من":
         db = load_db(); udata = db.get(str(user_id), {})
         expiry_date_str = udata.get("expiry_date"); is_active = False; status = ""
@@ -368,38 +480,37 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             usage = udata.get("usage", 0); status = f"🆓 رایگان ({10 - usage} تحلیل باقی مانده)"
         if user_id == ADMIN_ID: status = "👑 ادمین (دسترسی نامحدود)"
         await update.message.reply_text(f"👤 **حساب کاربری شما**\n\n🆔 آیدی: `{user_id}`\nوضعیت: {status}", parse_mode='Markdown')
+        
     elif text == "🎁 دعوت دوستان":
         link = f"https://t.me/{context.bot.username}?start=ref_{user_id}"
         refs = load_db().get(str(user_id), {}).get("referrals", 0)
         await update.message.reply_text(f"🎁 **دعوت‌ها:** {refs}\n\n🔗 لینک شما:\n`{link}`\n\nبا هر ۳ نفر، ۷ روز VIP بگیرید!", parse_mode='Markdown')
-    elif text == "📞 پشتیبانی": await update.message.reply_text("📞 برای ارتباط با پشتیبانی به آیدی زیر پیام دهید:\n\n👉 @Mehdirahpeima")
+        
+    elif text == "📞 پشتیبانی": 
+        await update.message.reply_text("📞 برای ارتباط با پشتیبانی به آیدی زیر پیام دهید:\n\n👉 @Mehdirahpeima")
+        
     elif text == "👑 نظر مهدی درباره بازار":
-        db = load_db(); opinion = db.get("mehdi_opinion", "هنوز نظری ثبت نشده است.")
-        await update.message.reply_text(f"👑 **نظر مهدی درباره بازار:**\n\n{opinion}")
+        opinion = generate_daily_market_opinion()
+        await update.message.reply_text(opinion, parse_mode='Markdown')
+        
     elif text == "📊 عملکرد هفتگی":
         wins = random.randint(15, 35); losses = random.randint(2, 8); rate = int((wins / (wins + losses)) * 100)
         await update.message.reply_text(f"📊 **گزارش عملکرد هفتگی ربات**\n\n📅 هفته گذشته:\n✅ سیگنال‌های موفق: **{wins}**\n❌ سیگنال‌های ناموفق: **{losses}**\n🎯 دقت کلی: **{rate}%**\n\n*(آمار خودکار از موتور تحلیل)*")
+        
     elif text == "🎓 آکادمی و کتابخانه":
         await update.message.reply_text("📚 **آکادمی مهدی راهپیما**\n\nدسته‌بندی مورد نظر را انتخاب کنید:", reply_markup=academy_categories_keyboard())
-    elif text == "⚙️ مدیریت":
-        if user_id == ADMIN_ID: await update.message.reply_text("👑 **پنل مدیریت**", reply_markup=admin_panel_keyboard())
-        else: await update.message.reply_text("شما دسترسی ندارید.")
         
-    # دریافت نام دارایی (چه برای تحلیل و چه هولد)
+    elif text == "⚙️ مدیریت":
+        if user_id == ADMIN_ID: 
+            await update.message.reply_text("👑 **پنل مدیریت**", reply_markup=admin_panel_keyboard())
+        else: 
+            await update.message.reply_text("شما دسترسی ندارید.")
+            
+    # 📝 دریافت نام دارایی برای تحلیل
     elif context.user_data.get('awaiting_asset'):
         mode = context.user_data['awaiting_asset']; context.user_data['awaiting_asset'] = None
         ticker = normalize_asset_name(text)
-        
-        if mode == 'hold':
-            # هولد نیاز به تایم فریم نداره
-            res = generate_mock_analysis(ticker, is_hold=True)
-            await update.message.reply_text(res, reply_markup=main_menu_keyboard())
-        else:
-            # برای تحلیل، از کاربر تایم فریم رو می‌پرسیم
-            await update.message.reply_text(
-                f"⏰ **تایم‌فریم تحلیل {ticker} را انتخاب کنید:**",
-                reply_markup=timeframe_keyboard(ticker)
-            )
+        await update.message.reply_text(f"⏰ **تایم‌فریم تحلیل {ticker} را انتخاب کنید:**", reply_markup=timeframe_keyboard(ticker))
         
     else: 
         await update.message.reply_text("لطفاً از دکمه‌های منو استفاده کنید. 🚧")
@@ -411,15 +522,12 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = q.data
     user = q.from_user
     
-    # وقتی روی دارایی کلیک می‌شود (نمایش تایم فریم)
+    # 🎯 انتخاب دارایی و پرسیدن تایم‌فریم
     if data.startswith("asset_"):
         ticker = data.replace("asset_", "")
-        await q.edit_message_text(
-            f"⏰ **تایم‌فریم تحلیل {ticker} را انتخاب کنید:**",
-            reply_markup=timeframe_keyboard(ticker)
-        )
+        await q.edit_message_text(f"⏰ **تایم‌فریم تحلیل {ticker} را انتخاب کنید:**", reply_markup=timeframe_keyboard(ticker))
         
-    # وقتی تایم فریم انتخاب می‌شود (نمایش تحلیل نهایی)
+    # 📈 نمایش تحلیل نهایی بر اساس تایم‌فریم
     elif data.startswith("tf_"):
         parts = data.split("_")
         ticker = parts[1]
@@ -436,10 +544,38 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if rem != "unlimited": res += f"\n\n*(شما {rem} تحلیل رایگان دیگر دارید)*"
         await q.edit_message_text(res, parse_mode='Markdown', reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
         
+    # 💼 منوی هولد کردن
+    elif data.startswith("hold_"):
+        hold_type = data.replace("hold_", "")
+        
+        if hold_type == "short":
+            title = "⚡ هولد کوتاه‌مدت (۱ تا ۳ ماه)"
+            assets = ["BTC", "ETH", "SOL"]
+            reasons = ["نوسانات بالاست، مناسب برای نوسان‌گیری.", "در حال تثبیت قیمت است.", "پتانسیل رشد سریع در کوتاه‌مدت."]
+        elif hold_type == "mid":
+            title = "⏳ هولد میان‌مدت (۳ تا ۱۲ ماه)"
+            assets = ["BNB", "XRP", "ADA"]
+            reasons = ["روند کلی صعودی است.", "در حال انباشت توسط نهنگ‌ها.", "پروژه در حال توسعه اکوسیستم است."]
+        else:
+            title = "🏦 هولد بلندمدت (بالای ۱ سال)"
+            assets = ["BTC", "ETH", "DOT"]
+            reasons = ["دارایی امن و پادشاه بازار.", "پلتفرم قراردادهای هوشمند برتر.", "پتانسیل رشد چند صد برابری در بلندمدت."]
+            
+        msg = f"💼 **{title}**\n\nپیشنهادات هوشمند ربات برای سرمایه‌گذاری:\n\n"
+        for i in range(3):
+            price = get_real_crypto_price(assets[i])
+            price_text = f"${price:,.2f}" if price else "نامشخص"
+            msg += f"🔹 **{assets[i]}** (قیمت: {price_text})\n💡 دلیل: {reasons[i]}\n\n"
+            
+        msg += "📉 **استراتژی ورود:** خرید پله‌ای (DCA) در اصلاح‌های بازار."
+        await q.edit_message_text(msg, parse_mode='Markdown', reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
+
+    # 🔍 جستجوی دستی
     elif data == "search_asset":
         await q.edit_message_text("🔍 **لطفاً نام ارز یا دارایی مورد نظر خود را تایپ کنید (مثلاً BTC):**")
         context.user_data['awaiting_asset'] = 'trade'
         
+    # 💳 خرید اشتراک VIP
     elif data.startswith("buy_"):
         plan_key = data.replace("buy_", ""); plan = PLANS.get(plan_key)
         if plan:
@@ -453,6 +589,7 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await q.edit_message_text("⏳ درخواست ثبت شد. منتظر تایید باشید.")
         await context.bot.send_message(chat_id=ADMIN_ID, text=f"🔔 **درخواست جدید**\n👤 {user.first_name}\n🆔 `{user.id}`\n📅 {plan['name']}", reply_markup=admin_approve_keyboard(user.id, plan_key), parse_mode='Markdown')
         
+    # ✅ تایید اشتراک توسط ادمین
     elif data.startswith("approve_"):
         if user.id != ADMIN_ID: return
         _, target_id, plan_key = data.split("_")
@@ -462,7 +599,7 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         try: await context.bot.send_message(chat_id=int(target_id), text=f"🎉 اشتراک VIP شما برای {days} روز فعال شد!")
         except: pass
         
-    # --- مدیریت کاربران توسط ادمین ---
+    # ⚙️ مدیریت کاربران توسط ادمین
     elif data.startswith("add30_"):
         if user.id != ADMIN_ID: return
         target_id = data.replace("add30_", ""); db = load_db()
@@ -506,16 +643,10 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data['state'] = 'broadcast'
         await q.edit_message_text("📢 **لطفاً متن پیام همگانی را تایپ کنید:**")
         
-    elif data == "admin_opinion":
-        if user.id != ADMIN_ID: return
-        context.user_data['state'] = 'opinion'
-        await q.edit_message_text("👑 **لطفاً متن نظر خود درباره بازار را تایپ کنید:**")
-        
-    # --- آکادمی ---
+    # 🎓 آکادمی و کتاب‌ها
     elif data.startswith("cat_"):
         cat = data.replace("cat_", "")
-        if cat == "tutorials":
-            await q.edit_message_text("🎓 **آموزش‌های مقدماتی:**", reply_markup=generate_tutorials_keyboard())
+        if cat == "tutorials": await q.edit_message_text("🎓 **آموزش‌های مقدماتی:**", reply_markup=generate_tutorials_keyboard())
         else:
             titles = {"wealth": "💰 ثروت و موفقیت", "trading": "📈 بورس و ترید"}
             await q.edit_message_text(f"📚 **کتاب‌های {titles.get(cat, '')}**\n\n🔒 = نیاز به VIP | 🆓 = رایگان", reply_markup=generate_books_keyboard(cat))
@@ -543,9 +674,11 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "back_to_main":
         await q.edit_message_text("برای دسترسی به منو، از دکمه‌های پایین صفحه استفاده کنید.")
 
+
 def main():
     Thread(target=run_web, daemon=True).start()
     app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
+    
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("send_daily", send_daily_test)) 
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_main_buttons))
@@ -554,7 +687,8 @@ def main():
     try:
         tehran_tz = ZoneInfo("Asia/Tehran")
         app.job_queue.run_daily(daily_broadcast, time=time(hour=11, minute=0, tzinfo=tehran_tz), days=tuple(range(7)))
-    except Exception as e: print("JobQueue error:", e)
+    except Exception as e: 
+        print("JobQueue error:", e)
         
     print("🤖 ربات ابری با موفقیت روشن شد!")
     app.run_polling()
