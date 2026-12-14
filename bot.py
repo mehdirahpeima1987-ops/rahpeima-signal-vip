@@ -109,28 +109,25 @@ def get_daily_fortune():
     except Exception: pass
     return "🌿 فال امروز شما: امروز روزی است که باید صبر پیشه کنید."
 
-# 🟢 کریپتو: CoinGecko + Binance fallback
+# 🟢 Kraken برای قیمت کریپتو (از IP آمریکا بی‌مشکل کار می‌کند)
 def get_real_crypto_price(asset_input):
+    ticker = asset_input.upper()
+    kraken_symbol = "XBT" + ticker[1:] if ticker == "BTC" else ticker
+    pair = f"{kraken_symbol}USD"
     try:
-        symbol_to_id = {"BTC": "bitcoin", "ETH": "ethereum", "BNB": "binancecoin", "SOL": "solana", "XRP": "ripple", "DOGE": "dogecoin", "ADA": "cardano", "DOT": "polkadot", "MATIC": "matic-network", "AVAX": "avalanche-2", "LINK": "chainlink", "LTC": "litecoin"}
-        coin_id = symbol_to_id.get(asset_input.upper(), asset_input.lower())
-        url = f"https://api.coingecko.com/api/v3/simple/price?ids={coin_id}&vs_currencies=usd"
+        url = f"https://api.kraken.com/0/public/Ticker?pair={pair}"
         r = requests.get(url, timeout=10)
         if r.status_code == 200:
-            d = r.json()
-            if coin_id in d: return d[coin_id]['usd']
-    except Exception: pass
-    try:
-        symbol = asset_input.upper() + "USDT"
-        url = f"https://api.binance.com/api/v3/ticker/price?symbol={symbol}"
-        r = requests.get(url, timeout=10)
-        if r.status_code == 200:
-            d = r.json()
-            if 'price' in d: return float(d['price'])
-    except Exception: pass
+            data = r.json()
+            if not data.get("error"):
+                result = data.get("result", {})
+                for key in result:
+                    price = result[key].get("c", [None])[0]
+                    if price: return float(price)
+    except Exception as e:
+        print(f"Kraken error for {ticker}: {e}")
     return None
 
-# 🟢 نرخ لحظه‌ای ارزهای جهانی
 def get_currency_rates():
     try:
         url = "https://open.er-api.com/v6/latest/USD"
@@ -142,7 +139,6 @@ def get_currency_rates():
     except Exception: pass
     return None
 
-# 🟢 قیمت فارکس (محاسبه از نرخ‌های جهانی)
 def get_forex_price(pair):
     try:
         rates = get_currency_rates()
@@ -193,7 +189,7 @@ def get_persian_news():
                     news_text += f"{i}. **{a['title']}**\n\n"
                 return news_text
     except Exception: pass
-    return "📰 در حال حاضر امکان دریافت اخبار فارسی وجود ندارد. لطفاً بعداً تلاش کنید."
+    return "📰 در حال حاضر امکان دریافت اخبار فارسی وجود ندارد."
 
 def get_whale_alerts():
     try:
@@ -214,23 +210,26 @@ def get_whale_alerts():
 def get_global_interest_rates():
     return "🏦 **نرخ سود و بهره جهانی**\n\n🇺🇸 **فدرال رزرو (FED):** 5.50%\n🇪🇺 **بانک مرکزی اروپا (ECB):** 4.00%\n🇬🇧 **بانک مرکزی انگلستان (BOE):** 5.25%\n🇯🇵 **ژاپن (BOJ):** -0.10%\n\n📊 **تاثیر بر بازارها:**\n💵 **دلار:** صعودی 🟢\n🥇 **طلا:** نزولی 🔴\n₿ **کریپتو:** نزولی 🔴"
 
+# 🟢 CoinCap برای شکار کوین‌های انفجاری
 def get_explosive_coins():
     try:
-        url = "https://api.binance.com/api/v3/ticker/24hr"
-        response = requests.get(url, timeout=10)
-        if response.status_code == 200:
-            tickers = response.json()
-            usdt_pairs = [t for t in tickers if t['symbol'].endswith('USDT') and float(t['quoteVolume']) > 5000000]
-            usdt_pairs.sort(key=lambda x: float(x['priceChangePercent']), reverse=True)
-            top_gainers = usdt_pairs[:10]
-            text = "🚀 **شکار کوین‌های انفجاری امروز:**\n\n"
-            for i, coin in enumerate(top_gainers, 1):
-                symbol = coin['symbol'].replace('USDT', '')
-                change = float(coin['priceChangePercent'])
-                price = float(coin['lastPrice'])
-                text += f"{i}. **{symbol}**: {change:+.2f}% | ${price:,.4f}\n"
-            return text
-    except Exception: pass
+        url = "https://api.coincap.io/v2/assets?limit=100"
+        r = requests.get(url, timeout=15)
+        if r.status_code == 200:
+            assets = r.json().get("data", [])
+            filtered = [a for a in assets if a.get("volumeUsd24Hr") and float(a["volumeUsd24Hr"]) > 10000000 and a.get("changePercent24Hr")]
+            filtered.sort(key=lambda x: float(x["changePercent24Hr"]), reverse=True)
+            top = filtered[:10]
+            if top:
+                text = "🚀 **شکار کوین‌های انفجاری امروز:**\n\n"
+                for i, coin in enumerate(top, 1):
+                    symbol = coin.get("symbol", "?")
+                    change = float(coin.get("changePercent24Hr", 0))
+                    price = float(coin.get("priceUsd", 0))
+                    text += f"{i}. **{symbol}**: {change:+.2f}% | ${price:,.4f}\n"
+                return text
+    except Exception as e:
+        print(f"CoinCap error: {e}")
     return "🚀 در حال حاضر امکان دریافت داده‌ها وجود ندارد."
 
 GLOBAL_STOCKS = {
@@ -268,7 +267,7 @@ IRAN_STOCKS = {
     "GHESHAHD": {"name": "قند شاهرود", "price": 2900}, "GHEPINO": {"name": "قند پینو", "price": 2600},
     "KHORAK": {"name": "خوراک دام", "price": 4700}, "DABOOR": {"name": "داروسازی ابوریحان", "price": 3100},
     "PARSAN": {"name": "پارس‌سان", "price": 8200}, "FARS": {"name": "پتروشیمی فارس", "price": 7800}
-    }
+        }
 
 def generate_daily_market_opinion():
     today_date = datetime.now().strftime("%Y-%m-%d")
@@ -431,10 +430,6 @@ def normalize_asset_name(text):
     if text in ASSET_MAPPING: return ASSET_MAPPING[text]
     return text.upper()
 
-TECH_INDICATORS = ["RSI (14)", "MACD", "EMA (50/200)", "Bollinger Bands", "Stochastic RSI", "ADX", "Ichimoku Cloud", "Parabolic SAR", "Supertrend", "Fibonacci"]
-VOLUME_INDICATORS = ["OBV", "Volume", "VWAP", "MFI", "CMF", "A/D Line", "Volume Oscillator", "Force Index", "EOM", "Volume Profile"]
-
-# 🟢 تابع قیمت‌گیری جامع (کریپتو + فارکس + ایران + جهانی + انرژی)
 def get_asset_price_data(ticker):
     ticker = ticker.upper()
     if ticker in ["USD", "XAU18", "XAU24", "SILVER", "OUNCE", "MESGHAL", "COIN_FULL", "COIN_HALF", "COIN_QUARTER"]:
@@ -469,14 +464,6 @@ def generate_full_analysis(asset_name, timeframe="1h"):
         price_text = f"💰 **قیمت لحظه‌ای:** ${real_price:,.2f}" if unit == "$" else f"💰 **قیمت لحظه‌ای:** {real_price:,} تومان"
     else:
         price_text = "💰 **قیمت:** در حال حاضر در دسترس نیست"
-    tech_text = ""
-    for ind in TECH_INDICATORS:
-        status = "صعودی 🟢" if random.randint(0, 100) < score else "نزولی 🔴"
-        tech_text += f"• {ind}: {status}\n"
-    vol_text = ""
-    for ind in VOLUME_INDICATORS:
-        status = "تایید صعودی 🟢" if random.randint(0, 100) < score else "تایید نزولی 🔴"
-        vol_text += f"• {ind}: {status}\n"
     news_sentiment = "مثبت 📈" if score > 60 else ("منفی 📉" if score < 40 else "خنثی ⚖️")
     if has_price and real_price and real_price > 0:
         if score > 60:
@@ -499,11 +486,11 @@ def generate_full_analysis(asset_name, timeframe="1h"):
     chart_btn = InlineKeyboardMarkup([[InlineKeyboardButton("📈 مشاهده چارت", url=chart_url)]])
     text = (
         f"🔍 **تحلیل: {ticker}**\n⏰ **تایم‌فریم:** {timeframe}\n\n"
-        f"{price_text}\n\n🎯 **سیگنال:** {signal}\n📊 **امتیاز:** +{score} از ۱۰۰\n"
-        f"📰 **اخبار:** {news_sentiment}\n\n"
-        f"📊 **۱۰ اندیکاتور تکنیکال:**\n{tech_text}\n"
-        f"💹 **۱۰ اندیکاتور حجم:**\n{vol_text}\n"
-        f"📈 **پلن معاملاتی:**\n{plan}"
+        f"{price_text}\n\n🎯 **سیگنال:** {signal}\n"
+        f"📊 **امتیاز:** +{score} از ۱۰۰\n"
+        f"📰 **احساسات اخبار:** {news_sentiment}\n\n"
+        f"📈 **پلن معاملاتی:**\n{plan}\n\n"
+        f"💡 *همیشه از مدیریت سرمایه و حد ضرر استفاده کنید.*"
     )
     return text, chart_btn
 
@@ -669,7 +656,7 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         for i, asset in enumerate(assets):
             price = get_real_crypto_price(asset)
             price_text = f"${price:,.2f}" if price else "نامشخص"
-            msg += f"{i+1}. **{asset}** (${price_text})\n💡 {reasons[i]}\n\n"
+            msg += f"{i+1}. **{asset}** ({price_text})\n💡 {reasons[i]}\n\n"
         msg += "📉 **استراتژی:** خرید پله‌ای (DCA)."
         await q.edit_message_text(msg, parse_mode='Markdown', reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
     elif data == "search_asset":
