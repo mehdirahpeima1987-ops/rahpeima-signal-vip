@@ -115,7 +115,8 @@ def toman_convert(value, min_expected=10000):
         if toman >= min_expected: return int(toman)
         return None
     except: return None
-        def get_daily_fortune():
+
+def get_daily_fortune():
     try:
         response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
         if response.status_code == 200:
@@ -206,6 +207,7 @@ def get_usd_toman_rate():
     market = get_iran_market()
     if market and market.get("USD"): return market["USD"]
     return None
+
 def get_persian_news():
     sources = [
         "https://api.rss2json.com/v1/api.json?rss_url=https://cointelegraph.com/rss",
@@ -337,7 +339,8 @@ def get_iran_stock_price(symbol):
     random.seed(f"{today}_{symbol}")
     variation = random.uniform(-0.03, 0.03)
     return round(base * (1 + variation), 0)
-    BOOKS = [
+
+BOOKS = [
     {"id": "b1", "title": "بابای پولدار، بابای بی‌پول", "author": "رابرت کیوساکی", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/1"},
     {"id": "b2", "title": "روانشناسی پول", "author": "مورگان هاوزل", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/2"},
     {"id": "b6", "title": "معامله‌گری در منطقه", "author": "مارک داگلاس", "cat": "trading", "vip": True, "link": "https://t.me/YourChannel/6"},
@@ -440,7 +443,8 @@ def normalize_asset_name(text):
     text = text.strip().lower()
     if text in ASSET_MAPPING: return ASSET_MAPPING[text]
     return text.upper()
-    def main_menu_keyboard():
+
+def main_menu_keyboard():
     keyboard = [
         ["🌍 بازارهای جهانی", "🇮🇷 بورس ایران"],
         ["💱 بازار فارکس", "🪙 بازار کریپتو"],
@@ -535,6 +539,7 @@ def timeframe_keyboard(asset):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⚡ ۱۵ دقیقه", callback_data=f"tf_{asset}_15m"), InlineKeyboardButton("🕐 ۱ ساعت", callback_data=f"tf_{asset}_1h")],
         [InlineKeyboardButton("🕓 ۴ ساعت", callback_data=f"tf_{asset}_4h"), InlineKeyboardButton("📅 روزانه", callback_data=f"tf_{asset}_1d")],
+        [InlineKeyboardButton("📆 هفتگی", callback_data=f"tf_{asset}_1w"), InlineKeyboardButton("🗓️ ماهانه (۱ ماهه)", callback_data=f"tf_{asset}_1M")],
         [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
     ])
 
@@ -619,7 +624,8 @@ def generate_daily_market_opinion():
     trends = ["دلار در محدوده فعلی در حال تثبیت هست.", "طلا نشون میده که همچنان به عنوان یک دارایی امن مورد توجه است.", "بیت‌کوین روی سطوح حمایتی مهمی قرار داره."]
     advices = ["پیشنهاد من اینه که با حجم کم وارد بشید و حد ضرر رو فراموش نکنید.", "بهتره فعلاً صبر کنید تا شکست سطوح کلیدی رو ببینیم.", "امروز روز مناسبی برای نوسان‌گیری کوتاه‌مدته."]
     return f"👑 **تحلیل و نظر روزانه مهدی راهپیما**\n📅 {today_date}\n\n💵 **دلار:** {usd_text}\n🥇 **طلا (۱۸ عیار):** {gold_text}\n₿ **بیت‌کوین:** {btc_text}\n\n📊 **تحلیل بازار:**\n{random.choice(openings)}\n{random.choice(trends)}\n\n💡 **توصیه امروز:**\n{random.choice(advices)}"
-    def generate_full_analysis(asset_name, timeframe="1h", bot_username="", user_id=0):
+
+def generate_full_analysis(asset_name, timeframe="1h", bot_username="", user_id=0):
     ticker = normalize_asset_name(asset_name)
     score = random.randint(30, 95)
     real_price, unit, has_price = get_asset_price_data(ticker)
@@ -833,7 +839,8 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             price_line = f"💰 **قیمت {ticker}:** در دسترس نیست"
         await update.message.reply_text(f"{price_line}\n\n⏰ **تایم‌فریم {ticker}:**", reply_markup=timeframe_keyboard(ticker), parse_mode='Markdown')
     else: await update.message.reply_text("از دکمه‌های منو استفاده کنید. 🚧")
-        async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     data = q.data
@@ -864,7 +871,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             await q.edit_message_text("⚠️ نرخ در دسترس نیست.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
     elif data.startswith("tf_"):
         parts = data.split("_"); ticker = parts[1]; timeframe = parts[2]
-        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه"}
+        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه", "1w": "هفتگی", "1M": "ماهانه (۱ ماهه)"}
         tf_text = tf_map.get(timeframe, "۱ ساعت")
         has_access, rem = check_user_access(user.id, user.id == ADMIN_ID)
         if not has_access:
@@ -984,7 +991,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             await q.edit_message_text(f"📖 **کتاب: {book['title']}**\n✍️ {book['author']}\n\nدانلود:", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📥 PDF", url=book['link'])], [InlineKeyboardButton("🔙 بازگشت", callback_data=f"cat_{book['cat']}")]]))
     elif data.startswith("tut_"):
         tut_id = data.replace("tut_", "")
-        tut = next((t for t in TUTORIALS if t["id"] == tut_id), None)
+         tut = next((t for t in TUTORIALS if t["id"] == tut_id), None)
         if tut:
             await q.edit_message_text(f"🎓 **{tut['title']}**\n\n{tut['text']}", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="cat_tutorials")]]))
     elif data == "back_to_main":
@@ -1006,3 +1013,5 @@ def main():
 
 if __name__ == '__main__':
     main()
+        
+
