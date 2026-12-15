@@ -838,7 +838,6 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             price_line = f"💰 **قیمت {ticker}:** در دسترس نیست"
         await update.message.reply_text(f"{price_line}\n\n⏰ **تایم‌فریم {ticker}:**", reply_markup=timeframe_keyboard(ticker), parse_mode='Markdown')
     else: await update.message.reply_text("از دکمه‌های منو استفاده کنید. 🚧")
-
 async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
@@ -1012,4 +1011,4 @@ def main():
 
 if __name__ == '__main__':
     main()
-
+    
