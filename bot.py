@@ -288,7 +288,8 @@ def get_daily_fortune():
                 return f"🔮 **فال حافظ امروز:**\n{data['result']}"
     except Exception: pass
     return "🌿 فال امروز: امروز روزی است که باید صبر پیشه کنید."
-    
+
+
 GLOBAL_STOCKS = {
     "AAPL": {"name": "Apple", "price": 175.50}, "MSFT": {"name": "Microsoft", "price": 420.20},
     "GOOGL": {"name": "Google", "price": 150.30}, "AMZN": {"name": "Amazon", "price": 180.40},
@@ -647,7 +648,8 @@ def generate_full_analysis(asset_name, timeframe="1h", is_vip=False):
         f"💡 *همیشه از مدیریت سرمایه و حد ضرر استفاده کنید.*"
     )
     return text, chart_btn
-    
+
+
 async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
     users = get_all_users()
     if not users: return
@@ -799,7 +801,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.message.reply_text(f"{price_line}\n\n⏰ **تایم‌فریم {ticker}:**", reply_markup=timeframe_keyboard(ticker), parse_mode='Markdown')
     else: await update.message.reply_text("از دکمه‌های منو استفاده کنید. 🚧")
 
-async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     data = q.data
@@ -968,4 +970,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
