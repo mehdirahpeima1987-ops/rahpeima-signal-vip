@@ -115,7 +115,6 @@ def toman_convert(value, min_expected=10000):
         if toman >= min_expected: return int(toman)
         return None
     except: return None
-
 def get_daily_fortune():
     try:
         response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
@@ -207,7 +206,6 @@ def get_usd_toman_rate():
     market = get_iran_market()
     if market and market.get("USD"): return market["USD"]
     return None
-
 def get_persian_news():
     sources = [
         "https://api.rss2json.com/v1/api.json?rss_url=https://cointelegraph.com/rss",
@@ -339,7 +337,6 @@ def get_iran_stock_price(symbol):
     random.seed(f"{today}_{symbol}")
     variation = random.uniform(-0.03, 0.03)
     return round(base * (1 + variation), 0)
-
 BOOKS = [
     {"id": "b1", "title": "بابای پولدار، بابای بی‌پول", "author": "رابرت کیوساکی", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/1"},
     {"id": "b2", "title": "روانشناسی پول", "author": "مورگان هاوزل", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/2"},
@@ -443,7 +440,6 @@ def normalize_asset_name(text):
     text = text.strip().lower()
     if text in ASSET_MAPPING: return ASSET_MAPPING[text]
     return text.upper()
-
 def main_menu_keyboard():
     keyboard = [
         ["🌍 بازارهای جهانی", "🇮🇷 بورس ایران"],
@@ -539,6 +535,7 @@ def timeframe_keyboard(asset):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⚡ ۱۵ دقیقه", callback_data=f"tf_{asset}_15m"), InlineKeyboardButton("🕐 ۱ ساعت", callback_data=f"tf_{asset}_1h")],
         [InlineKeyboardButton("🕓 ۴ ساعت", callback_data=f"tf_{asset}_4h"), InlineKeyboardButton("📅 روزانه", callback_data=f"tf_{asset}_1d")],
+        [InlineKeyboardButton("📆 هفتگی", callback_data=f"tf_{asset}_1w"), InlineKeyboardButton("🗓️ ماهانه (۱ ماهه)", callback_data=f"tf_{asset}_1M")],
         [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
     ])
 
@@ -582,7 +579,6 @@ def generate_tutorials_keyboard():
     kb = [[InlineKeyboardButton(f"📖 {t['title']}", callback_data=f"tut_{t['id']}")] for t in TUTORIALS]
     kb.append([InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_academy")])
     return InlineKeyboardMarkup(kb)
-
 def get_asset_price_data(ticker):
     ticker = ticker.upper()
     if ticker in ["USD", "XAU18", "XAU24", "SILVER", "OUNCE", "MESGHAL", "COIN_FULL", "COIN_HALF", "COIN_QUARTER"]:
@@ -697,7 +693,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "از منوی زیر شروع کن 👇"
     )
     await update.message.reply_text(welcome_text, reply_markup=main_menu_keyboard(), parse_mode='Markdown')
-
 async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     user_id = update.effective_user.id
@@ -839,7 +834,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         await update.message.reply_text(f"{price_line}\n\n⏰ **تایم‌فریم {ticker}:**", reply_markup=timeframe_keyboard(ticker), parse_mode='Markdown')
     else: await update.message.reply_text("از دکمه‌های منو استفاده کنید. 🚧")
 
-    async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     data = q.data
@@ -870,13 +865,13 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             await q.edit_message_text("⚠️ نرخ در دسترس نیست.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
     elif data.startswith("tf_"):
         parts = data.split("_"); ticker = parts[1]; timeframe = parts[2]
-        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه"}
+        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه", "1w": "هفتگی", "1M": "ماهانه (۱ ماهه)"}
         tf_text = tf_map.get(timeframe, "۱ ساعت")
         has_access, rem = check_user_access(user.id, user.id == ADMIN_ID)
         if not has_access:
             await q.edit_message_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
             return
-        res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text, bot_username=context.bot.username, user_id=user.id)
+res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text, bot_username=context.bot.username, user_id=user.id)
         if rem != "unlimited": res_text += f"\n\n*(شما {rem} تحلیل رایگان دیگر دارید)*"
         await q.edit_message_text(res_text, parse_mode='Markdown', reply_markup=chart_btn)
     elif data.startswith("hold_"):
