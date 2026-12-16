@@ -94,6 +94,18 @@ def add_referral(new_user_id, inviter_id):
 
 def get_all_users(): return list(load_db().keys())
 
+def is_user_vip(user_id):
+    if user_id == ADMIN_ID: return True
+    db = load_db()
+    user_data = db.get(str(user_id), {})
+    expiry_str = user_data.get("expiry_date")
+    if expiry_str:
+        try:
+            expiry = datetime.strptime(expiry_str, "%Y-%m-%d %H:%M:%S")
+            if datetime.now() < expiry: return True
+        except: pass
+    return False
+
 def toman_convert(value, min_expected=10000):
     try:
         if isinstance(value, str): value = value.replace(',', '')
@@ -101,9 +113,18 @@ def toman_convert(value, min_expected=10000):
         if val <= 0: return None
         toman = val / 10
         if toman >= min_expected: return int(toman)
-        if min_expected <= val < min_expected * 1000: return int(val)
         return None
     except: return None
+
+def get_daily_fortune():
+    try:
+        response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
+        if response.status_code == 200:
+            data = response.json()
+            if isinstance(data, dict) and "result" in data:
+                return f"🔮 **فال حافظ امروز:**\n{data['result']}"
+    except Exception: pass
+    return "🌿 فال امروز: امروز روزی است که باید صبر پیشه کنید."
 
 def get_real_crypto_price(asset_input):
     ticker = asset_input.upper()
@@ -147,14 +168,11 @@ def get_iran_market():
                         if field in data and data[field].get("p"):
                             toman = toman_convert(data[field]["p"], min_val)
                             if toman: result[key] = toman
-                    if "silver" in data and data["silver"].get("p"):
-                        toman = toman_convert(data["silver"]["p"], 50000)
-                        if toman: result["SILVER"] = toman
-                    if "SILVER" not in result and "XAU18" in result:
-                        result["SILVER"] = int(result["XAU18"] / 80)
                     if "ons" in data and data["ons"].get("p"):
                         try: result["OUNCE"] = float(str(data["ons"]["p"]).replace(',', ''))
                         except: pass
+                    if "XAU18" in result:
+                        result["SILVER"] = int(result["XAU18"] / 85)
                     if result: return result
         except Exception as e:
             print(f"TGJU error: {e}")
@@ -279,17 +297,6 @@ def get_explosive_coins():
     except Exception as e: print(f"CC err: {e}")
     return "🚀 در حال حاضر داده‌ای در دسترس نیست. لطفاً بعداً تلاش کنید."
 
-def get_daily_fortune():
-    try:
-        response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
-        if response.status_code == 200:
-            data = response.json()
-            if isinstance(data, dict) and "result" in data:
-                return f"🔮 **فال حافظ امروز:**\n{data['result']}"
-    except Exception: pass
-    return "🌿 فال امروز: امروز روزی است که باید صبر پیشه کنید."
-
-
 GLOBAL_STOCKS = {
     "AAPL": {"name": "Apple", "price": 175.50}, "MSFT": {"name": "Microsoft", "price": 420.20},
     "GOOGL": {"name": "Google", "price": 150.30}, "AMZN": {"name": "Amazon", "price": 180.40},
@@ -326,7 +333,6 @@ IRAN_STOCKS = {
 }
 
 def get_iran_stock_price(symbol):
-    """قیمت سهام ایران با تغییر روزانه ۳٪ برای شبیه‌سازی"""
     if symbol not in IRAN_STOCKS: return None
     base = IRAN_STOCKS[symbol]["price"]
     today = datetime.now().strftime("%Y-%m-%d")
@@ -431,6 +437,13 @@ def format_dual_plan(entry, unit, rate, is_buy=True):
                         f"✅ **حد سود ۲:** {tp2:,.0f} ت | ${tp2/rate:,.2f}")
             return f"🎯 **ورود:** {entry:,.0f} ت\n🛑 **حد ضرر:** {sl:,.0f} ت\n✅ **حد سود ۱:** {tp1:,.0f} ت\n✅ **حد سود ۲:** {tp2:,.0f} ت"
 
+ASSET_MAPPING = {"بیت کوین": "BTC", "بیتکوین": "BTC", "بیت": "BTC", "اتریوم": "ETH", "طلا": "XAU18", "طلای ۱۸": "XAU18", "سکه": "COIN_FULL", "سکه امامی": "COIN_FULL", "دلار": "USD", "فولاد": "FOLD", "خودرو": "KHODRO", "شپنا": "SHPNA", "وبملت": "WEBMELAT"}
+
+def normalize_asset_name(text):
+    text = text.strip().lower()
+    if text in ASSET_MAPPING: return ASSET_MAPPING[text]
+    return text.upper()
+
 def main_menu_keyboard():
     keyboard = [
         ["🌍 بازارهای جهانی", "🇮🇷 بورس ایران"],
@@ -439,6 +452,7 @@ def main_menu_keyboard():
         ["💵 واحد پول کشورها", "🐋 رصد نهنگ‌ها"],
         ["🧠 تحلیل و سیگنال هوشمند", "💼 هولد و سرمایه‌گذاری"],
         ["🚀 شکار کوین‌های انفجاری", "📰 اخبار اقتصادی"],
+        ["🤖 هوش مصنوعی", "👑 نظر مهدی درباره بازار"],
         ["👤 حساب کاربری من", "💎 خرید اشتراک VIP"],
         ["🎁 دعوت دوستان", "📞 پشتیبانی"],
         ["📊 عملکرد هفتگی", "🎓 آکادمی و کتابخانه"],
@@ -569,13 +583,6 @@ def generate_tutorials_keyboard():
     kb.append([InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_academy")])
     return InlineKeyboardMarkup(kb)
 
-ASSET_MAPPING = {"بیت کوین": "BTC", "بیتکوین": "BTC", "بیت": "BTC", "اتریوم": "ETH", "طلا": "XAU18", "طلای ۱۸": "XAU18", "سکه": "COIN_FULL", "سکه امامی": "COIN_FULL", "دلار": "USD", "فولاد": "FOLD", "خودرو": "KHODRO", "شپنا": "SHPNA", "وبملت": "WEBMELAT"}
-
-def normalize_asset_name(text):
-    text = text.strip().lower()
-    if text in ASSET_MAPPING: return ASSET_MAPPING[text]
-    return text.upper()
-
 def get_asset_price_data(ticker):
     ticker = ticker.upper()
     if ticker in ["USD", "XAU18", "XAU24", "SILVER", "OUNCE", "MESGHAL", "COIN_FULL", "COIN_HALF", "COIN_QUARTER"]:
@@ -617,7 +624,7 @@ def generate_daily_market_opinion():
     advices = ["پیشنهاد من اینه که با حجم کم وارد بشید و حد ضرر رو فراموش نکنید.", "بهتره فعلاً صبر کنید تا شکست سطوح کلیدی رو ببینیم.", "امروز روز مناسبی برای نوسان‌گیری کوتاه‌مدته."]
     return f"👑 **تحلیل و نظر روزانه مهدی راهپیما**\n📅 {today_date}\n\n💵 **دلار:** {usd_text}\n🥇 **طلا (۱۸ عیار):** {gold_text}\n₿ **بیت‌کوین:** {btc_text}\n\n📊 **تحلیل بازار:**\n{random.choice(openings)}\n{random.choice(trends)}\n\n💡 **توصیه امروز:**\n{random.choice(advices)}"
 
-def generate_full_analysis(asset_name, timeframe="1h", is_vip=False):
+def generate_full_analysis(asset_name, timeframe="1h", bot_username="", user_id=0):
     ticker = normalize_asset_name(asset_name)
     score = random.randint(30, 95)
     real_price, unit, has_price = get_asset_price_data(ticker)
@@ -626,7 +633,7 @@ def generate_full_analysis(asset_name, timeframe="1h", is_vip=False):
     if has_price and real_price:
         price_text = f"💰 **قیمت لحظه‌ای:** {format_dual_price(real_price, unit, rate)}"
     else:
-        price_text = "💰 **قیمت:** در حال دسترس نیست"
+        price_text = "💰 **قیمت:** در دسترس نیست"
     news_sentiment = "مثبت 📈" if score > 60 else ("منفی 📉" if score < 40 else "خنثی ⚖️")
     if has_price and real_price and real_price > 0:
         if score > 60:
@@ -638,7 +645,11 @@ def generate_full_analysis(asset_name, timeframe="1h", is_vip=False):
     else:
         plan = "⚠️ قیمت لحظه‌ای در دسترس نیست."
     chart_url = f"https://www.tradingview.com/chart/?symbol={ticker}"
-    chart_btn = InlineKeyboardMarkup([[InlineKeyboardButton("📈 مشاهده چارت", url=chart_url)]])
+    buttons = [[InlineKeyboardButton("📈 مشاهده چارت", url=chart_url)]]
+    if bot_username and user_id:
+        share_url = f"https://t.me/share/url?url=https://t.me/{bot_username}?start=ref_{user_id}&text=تحلیل بازار رهپیما"
+        buttons.append([InlineKeyboardButton("📤 ارسال به دوستان", url=share_url)])
+    chart_btn = InlineKeyboardMarkup(buttons)
     text = (
         f"🔍 **تحلیل: {ticker}**\n⏰ **تایم‌فریم:** {timeframe}\n\n"
         f"{price_text}\n\n🎯 **سیگنال:** {signal}\n"
@@ -649,15 +660,17 @@ def generate_full_analysis(asset_name, timeframe="1h", is_vip=False):
     )
     return text, chart_btn
 
-
 async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
     users = get_all_users()
     if not users: return
     fortune = get_daily_fortune()
     opinion = generate_daily_market_opinion()
-    msg = f"☀️ صبح بخیر!\n\n{fortune}\n\n{opinion}"
+    bot_username = context.bot.username
     for u in users:
-        try: await context.bot.send_message(chat_id=int(u), text=msg, parse_mode='Markdown')
+        try:
+            share_link = f"https://t.me/{bot_username}?start=ref_{u}"
+            msg = f"☀️ صبح بخیر!\n\n{fortune}\n\n{opinion}\n\n📢 دعوت دوستان:\n{share_link}\n۳ نفر = ۷ روز VIP"
+            await context.bot.send_message(chat_id=int(u), text=msg, parse_mode='Markdown')
         except: pass
 
 async def send_daily_test(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -689,7 +702,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     text = update.message.text
     user_id = update.effective_user.id
     is_admin = (user_id == ADMIN_ID)
-    menu_buttons = ["🌍 بازارهای جهانی", "🇮🇷 بورس ایران", "💱 بازار فارکس", "🪙 بازار کریپتو", "🥇 بازار طلای ایران", "🛢️ نفت و انرژی", "💵 واحد پول کشورها", "🐋 رصد نهنگ‌ها", "🧠 تحلیل و سیگنال هوشمند", "💼 هولد و سرمایه‌گذاری", "🚀 شکار کوین‌های انفجاری", "📰 اخبار اقتصادی", "👤 حساب کاربری من", "💎 خرید اشتراک VIP", "🎁 دعوت دوستان", "📞 پشتیبانی", "📊 عملکرد هفتگی", "🎓 آکادمی و کتابخانه", "🏦 نرخ سود و بهره جهانی", "⚙️ مدیریت"]
+    menu_buttons = ["🌍 بازارهای جهانی", "🇮🇷 بورس ایران", "💱 بازار فارکس", "🪙 بازار کریپتو", "🥇 بازار طلای ایران", "🛢️ نفت و انرژی", "💵 واحد پول کشورها", "🐋 رصد نهنگ‌ها", "🧠 تحلیل و سیگنال هوشمند", "💼 هولد و سرمایه‌گذاری", "🚀 شکار کوین‌های انفجاری", "📰 اخبار اقتصادی", "🤖 هوش مصنوعی", "👑 نظر مهدی درباره بازار", "👤 حساب کاربری من", "💎 خرید اشتراک VIP", "🎁 دعوت دوستان", "📞 پشتیبانی", "📊 عملکرد هفتگی", "🎓 آکادمی و کتابخانه", "🏦 نرخ سود و بهره جهانی", "⚙️ مدیریت"]
     if text in menu_buttons:
         context.user_data['awaiting_asset'] = None
         context.user_data['state'] = None
@@ -712,7 +725,10 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
                 await update.message.reply_text(f"👤 **کاربر:** `{target_id}`\n⏳ **انقضا:** {exp}\n📊 **استفاده:** {usage}", reply_markup=user_manage_keyboard(target_id), parse_mode='Markdown')
             else: await update.message.reply_text("❌ کاربر پیدا نشد.")
             return
-
+        elif state == 'ai':
+            context.user_data['state'] = None
+            await update.message.reply_text(f"🤖 **پاسخ هوش مصنوعی:**\n\nبا توجه به سوال شما درباره «{text}»، پیشنهاد می‌شود همیشه به حجم معاملات و اخبار فاندامنتال دقت کنید. (پاسخ تستی)")
+            return
     if text == "🌍 بازارهای جهانی": await update.message.reply_text("🌍 **بازارهای جهانی**", reply_markup=submenu_global())
     elif text == "🇮🇷 بورس ایران": await update.message.reply_text("🇮🇷 **بورس ایران**", reply_markup=submenu_iran())
     elif text == "💱 بازار فارکس": await update.message.reply_text("💱 **بازار فارکس**", reply_markup=submenu_forex())
@@ -720,22 +736,34 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     elif text == "🥇 بازار طلای ایران": await update.message.reply_text("🥇 **بازار طلای ایران**", reply_markup=submenu_iran_gold())
     elif text == "🛢️ نفت و انرژی": await update.message.reply_text("🛢️ **نفت و انرژی**", reply_markup=submenu_oil_energy())
     elif text == "💵 واحد پول کشورها": await update.message.reply_text("💵 **واحد پول کشورها**", reply_markup=submenu_currencies())
-    elif text == "🐋 رصد نهنگ‌ها": await update.message.reply_text(get_whale_alerts())
-    elif text == "📰 اخبار اقتصادی": await update.message.reply_text(get_persian_news())
-    elif text == "🏦 نرخ سود و بهره جهانی": await update.message.reply_text(get_global_interest_rates())
-    elif text == "🚀 شکار کوین‌های انفجاری": await update.message.reply_text(get_explosive_coins())
-    elif text == "🧠 تحلیل و سیگنال هوشمند":
+    elif text == "🐋 رصد نهنگ‌ها":
         has_access, rem = check_user_access(user_id, is_admin)
         if not has_access:
             await update.message.reply_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
             return
+        await update.message.reply_text(get_whale_alerts())
+    elif text == "📰 اخبار اقتصادی":
+        has_access, rem = check_user_access(user_id, is_admin)
+        if not has_access:
+            await update.message.reply_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
+            return
+        await update.message.reply_text(get_persian_news())
+    elif text == "🏦 نرخ سود و بهره جهانی":
+        has_access, rem = check_user_access(user_id, is_admin)
+        if not has_access:
+            await update.message.reply_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
+            return
+        await update.message.reply_text(get_global_interest_rates())
+    elif text == "🚀 شکار کوین‌های انفجاری":
+        has_access, rem = check_user_access(user_id, is_admin)
+        if not has_access:
+            await update.message.reply_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
+            return
+        await update.message.reply_text(get_explosive_coins())
+    elif text == "🧠 تحلیل و سیگنال هوشمند":
         context.user_data['awaiting_asset'] = 'trade'
         await update.message.reply_text("🧠 **نام دارایی را تایپ کنید (مثال: BTC):**")
     elif text == "💼 هولد و سرمایه‌گذاری":
-        has_access, rem = check_user_access(user_id, is_admin)
-        if not has_access:
-            await update.message.reply_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
-            return
         await update.message.reply_text("💼 **افق سرمایه‌گذاری:**", reply_markup=hold_menu_keyboard())
     elif text == "💎 خرید اشتراک VIP": await update.message.reply_text("💎 پلن‌ها:", reply_markup=vip_plans_keyboard())
     elif text == "👤 حساب کاربری من":
@@ -752,8 +780,18 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     elif text == "🎁 دعوت دوستان":
         link = f"https://t.me/{context.bot.username}?start=ref_{user_id}"
         refs = load_db().get(str(user_id), {}).get("referrals", 0)
-        await update.message.reply_text(f"🎁 **دعوت‌ها:** {refs}\n\n🔗 لینک:\n`{link}`\n\n۳ نفر = ۷ روز VIP", parse_mode='Markdown')
+        share_url = f"https://t.me/share/url?url={link}&text=ربات تحلیل بازار رهپیما"
+        k = InlineKeyboardMarkup([[InlineKeyboardButton("📤 ارسال به دوستان", url=share_url)]])
+        await update.message.reply_text(f"🎁 **دعوت‌ها:** {refs}\n\n🔗 لینک:\n`{link}`\n\n۳ نفر = ۷ روز VIP", reply_markup=k, parse_mode='Markdown')
     elif text == "📞 پشتیبانی": await update.message.reply_text(SUPPORT_TEXT, parse_mode='Markdown')
+    elif text == "👑 نظر مهدی درباره بازار": await update.message.reply_text(generate_daily_market_opinion(), parse_mode='Markdown')
+    elif text == "🤖 هوش مصنوعی":
+        has_access, rem = check_user_access(user_id, is_admin)
+        if not has_access:
+            await update.message.reply_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
+            return
+        context.user_data['state'] = 'ai'
+        await update.message.reply_text("🤖 **سوال خود را بپرسید:**")
     elif text == "📊 عملکرد هفتگی":
         has_access, rem = check_user_access(user_id, is_admin)
         if not has_access:
@@ -838,10 +876,14 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         if not has_access:
             await q.edit_message_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
             return
-        res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text)
+        res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text, bot_username=context.bot.username, user_id=user.id)
         if rem != "unlimited": res_text += f"\n\n*(شما {rem} تحلیل رایگان دیگر دارید)*"
         await q.edit_message_text(res_text, parse_mode='Markdown', reply_markup=chart_btn)
     elif data.startswith("hold_"):
+        has_access, rem = check_user_access(user.id, user.id == ADMIN_ID)
+        if not has_access:
+            await q.edit_message_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
+            return
         hold_type = data.replace("hold_", "")
         if hold_type == "short":
             title = "⚡ هولد کوتاه‌مدت (۱ تا ۳ ماه)"
