@@ -115,7 +115,7 @@ def toman_convert(value, min_expected=10000):
         if toman >= min_expected: return int(toman)
         return None
     except: return None
-    def get_daily_fortune():
+        def get_daily_fortune():
     try:
         response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
         if response.status_code == 200:
@@ -206,7 +206,7 @@ def get_usd_toman_rate():
     market = get_iran_market()
     if market and market.get("USD"): return market["USD"]
     return None
-    def get_persian_news():
+def get_persian_news():
     sources = [
         "https://api.rss2json.com/v1/api.json?rss_url=https://cointelegraph.com/rss",
         "https://api.rss2json.com/v1/api.json?rss_url=https://www.coindesk.com/arc/outboundfeeds/rss/",
@@ -535,6 +535,7 @@ def timeframe_keyboard(asset):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⚡ ۱۵ دقیقه", callback_data=f"tf_{asset}_15m"), InlineKeyboardButton("🕐 ۱ ساعت", callback_data=f"tf_{asset}_1h")],
         [InlineKeyboardButton("🕓 ۴ ساعت", callback_data=f"tf_{asset}_4h"), InlineKeyboardButton("📅 روزانه", callback_data=f"tf_{asset}_1d")],
+        [InlineKeyboardButton("📆 هفتگی", callback_data=f"tf_{asset}_1w"), InlineKeyboardButton("🗓️ ماهانه (۱ ماهه)", callback_data=f"tf_{asset}_1M")],
         [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
     ])
 
@@ -578,8 +579,7 @@ def generate_tutorials_keyboard():
     kb = [[InlineKeyboardButton(f"📖 {t['title']}", callback_data=f"tut_{t['id']}")] for t in TUTORIALS]
     kb.append([InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_academy")])
     return InlineKeyboardMarkup(kb)
-
-def get_asset_price_data(ticker):
+    def get_asset_price_data(ticker):
     ticker = ticker.upper()
     if ticker in ["USD", "XAU18", "XAU24", "SILVER", "OUNCE", "MESGHAL", "COIN_FULL", "COIN_HALF", "COIN_QUARTER"]:
         market = get_iran_market()
@@ -619,7 +619,8 @@ def generate_daily_market_opinion():
     trends = ["دلار در محدوده فعلی در حال تثبیت هست.", "طلا نشون میده که همچنان به عنوان یک دارایی امن مورد توجه است.", "بیت‌کوین روی سطوح حمایتی مهمی قرار داره."]
     advices = ["پیشنهاد من اینه که با حجم کم وارد بشید و حد ضرر رو فراموش نکنید.", "بهتره فعلاً صبر کنید تا شکست سطوح کلیدی رو ببینیم.", "امروز روز مناسبی برای نوسان‌گیری کوتاه‌مدته."]
     return f"👑 **تحلیل و نظر روزانه مهدی راهپیما**\n📅 {today_date}\n\n💵 **دلار:** {usd_text}\n🥇 **طلا (۱۸ عیار):** {gold_text}\n₿ **بیت‌کوین:** {btc_text}\n\n📊 **تحلیل بازار:**\n{random.choice(openings)}\n{random.choice(trends)}\n\n💡 **توصیه امروز:**\n{random.choice(advices)}"
-    def generate_full_analysis(asset_name, timeframe="1h", bot_username="", user_id=0):
+
+def generate_full_analysis(asset_name, timeframe="1h", bot_username="", user_id=0):
     ticker = normalize_asset_name(asset_name)
     score = random.randint(30, 95)
     real_price, unit, has_price = get_asset_price_data(ticker)
@@ -692,8 +693,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "از منوی زیر شروع کن 👇"
     )
     await update.message.reply_text(welcome_text, reply_markup=main_menu_keyboard(), parse_mode='Markdown')
-
-async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     user_id = update.effective_user.id
     is_admin = (user_id == ADMIN_ID)
@@ -833,7 +833,8 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             price_line = f"💰 **قیمت {ticker}:** در دسترس نیست"
         await update.message.reply_text(f"{price_line}\n\n⏰ **تایم‌فریم {ticker}:**", reply_markup=timeframe_keyboard(ticker), parse_mode='Markdown')
     else: await update.message.reply_text("از دکمه‌های منو استفاده کنید. 🚧")
-    async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
+
+async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
     data = q.data
@@ -864,7 +865,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             await q.edit_message_text("⚠️ نرخ در دسترس نیست.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
     elif data.startswith("tf_"):
         parts = data.split("_"); ticker = parts[1]; timeframe = parts[2]
-        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه"}
+        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه", "1w": "هفتگی", "1M": "ماهانه (۱ ماهه)"}
         tf_text = tf_map.get(timeframe, "۱ ساعت")
         has_access, rem = check_user_access(user.id, user.id == ADMIN_ID)
         if not has_access:
@@ -900,7 +901,7 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
         msg += "📉 **استراتژی:** خرید پله‌ای (DCA)."
         await q.edit_message_text(msg, parse_mode='Markdown', reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
     elif data == "search_asset":
-        await q.edit_message_text("🔍 **نام دارایی را تایپ کنید (مثلاً BTC):**")
+              await q.edit_message_text("🔍 **نام دارایی را تایپ کنید (مثلاً BTC):**")
         context.user_data['awaiting_asset'] = 'trade'
     elif data == "search_iran":
         await q.edit_message_text("🔍 **نام سهم یا نماد را تایپ کنید (مثلاً فولاد یا FOLD):**")
