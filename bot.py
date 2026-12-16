@@ -115,7 +115,6 @@ def toman_convert(value, min_expected=10000):
         if toman >= min_expected: return int(toman)
         return None
     except: return None
-        def get_daily_fortune():
     try:
         response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
         if response.status_code == 200:
