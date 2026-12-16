@@ -94,18 +94,6 @@ def add_referral(new_user_id, inviter_id):
 
 def get_all_users(): return list(load_db().keys())
 
-def is_user_vip(user_id):
-    if user_id == ADMIN_ID: return True
-    db = load_db()
-    user_data = db.get(str(user_id), {})
-    expiry_str = user_data.get("expiry_date")
-    if expiry_str:
-        try:
-            expiry = datetime.strptime(expiry_str, "%Y-%m-%d %H:%M:%S")
-            if datetime.now() < expiry: return True
-        except: pass
-    return False
-
 def toman_convert(value, min_expected=10000):
     try:
         if isinstance(value, str): value = value.replace(',', '')
@@ -115,42 +103,6 @@ def toman_convert(value, min_expected=10000):
         if toman >= min_expected: return int(toman)
         return None
     except: return None
-def get_daily_fortune():
-    try:
-        response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
-        if response.status_code == 200:
-            data = response.json()
-            if isinstance(data, dict) and "result" in data:
-                return f"🔮 **فال حافظ امروز:**\n{data['result']}"
-    except Exception: pass
-    return "🌿 فال امروز: امروز روزی است که باید صبر پیشه کنید."
-
-def get_real_crypto_price(asset_input):
-    ticker = asset_input.upper()
-    try:
-        url = f"https://api.coinbase.com/v2/prices/{ticker}-USD/spot"
-        r = requests.get(url, timeout=10)
-        if r.status_code == 200:
-            amount = r.json().get("data", {}).get("amount")
-            if amount: return float(amount)
-    except Exception as e: print(f"Coinbase error: {e}")
-    try:
-        url = f"https://min-api.cryptocompare.com/data/price?fsym={ticker}&tsyms=USD"
-        r = requests.get(url, timeout=10)
-        if r.status_code == 200:
-            d = r.json()
-            if 'USD' in d and d['USD'] > 0: return d['USD']
-    except Exception as e: print(f"CC error: {e}")
-    try:
-        cap_map = {"BTC": "bitcoin", "ETH": "ethereum", "BNB": "binance-coin", "SOL": "solana", "XRP": "xrp", "DOGE": "dogecoin", "ADA": "cardano", "DOT": "polkadot", "MATIC": "polygon", "AVAX": "avalanche", "LINK": "chainlink", "LTC": "litecoin"}
-        coin_id = cap_map.get(ticker, ticker.lower())
-        url = f"https://api.coincap.io/v2/assets/{coin_id}"
-        r = requests.get(url, timeout=10)
-        if r.status_code == 200:
-            price = r.json().get("data", {}).get("priceUsd")
-            if price: return float(price)
-    except Exception as e: print(f"CoinCap error: {e}")
-    return None
 
 def get_iran_market():
     urls = ["https://call1.tgju.org/ajax.json", "https://call2.tgju.org/ajax.json", "https://call3.tgju.org/ajax.json", "https://call4.tgju.org/ajax.json"]
@@ -178,6 +130,64 @@ def get_iran_market():
             continue
     return None
 
+def get_usd_toman_rate():
+    market = get_iran_market()
+    if market and market.get("USD"): return market["USD"]
+    return None
+
+# 🟢 نرخ تتر (USDT) به تومان - از نوبیتکس
+def get_usdt_toman_rate():
+    try:
+        r = requests.get("https://api.nobitex.ir/v2/orderbook/USDTIRT", headers={'User-Agent': 'Mozilla/5.0'}, timeout=10)
+        if r.status_code == 200:
+            data = r.json()
+            last_price = data.get("lastTradePrice")
+            if last_price:
+                return int(float(last_price) / 10)  # rial to toman
+    except Exception as e:
+        print(f"Nobitex USDT error: {e}")
+    try:
+        r = requests.get("https://api.wallex.ir/v1/markets", headers={'User-Agent': 'Mozilla/5.0'}, timeout=10)
+        if r.status_code == 200:
+            data = r.json()
+            symbols = data.get("result", {}).get("symbols", {})
+            usdt = symbols.get("USDTTMN", {})
+            stats = usdt.get("stats", {})
+            last = stats.get("lastPrice")
+            if last:
+                return int(float(last))
+    except Exception as e:
+        print(f"Wallex USDT error: {e}")
+    usd = get_usd_toman_rate()
+    if usd: return int(usd * 1.01)
+    return None
+def get_real_crypto_price(asset_input):
+    ticker = asset_input.upper()
+    try:
+        url = f"https://api.coinbase.com/v2/prices/{ticker}-USD/spot"
+        r = requests.get(url, timeout=10)
+        if r.status_code == 200:
+            amount = r.json().get("data", {}).get("amount")
+            if amount: return float(amount)
+    except Exception as e: print(f"Coinbase error: {e}")
+    try:
+        url = f"https://min-api.cryptocompare.com/data/price?fsym={ticker}&tsyms=USD"
+        r = requests.get(url, timeout=10)
+        if r.status_code == 200:
+            d = r.json()
+            if 'USD' in d and d['USD'] > 0: return d['USD']
+    except Exception as e: print(f"CC error: {e}")
+    try:
+        cap_map = {"BTC": "bitcoin", "ETH": "ethereum", "BNB": "binance-coin", "SOL": "solana", "XRP": "xrp", "DOGE": "dogecoin", "ADA": "cardano", "DOT": "polkadot", "MATIC": "polygon", "AVAX": "avalanche", "LINK": "chainlink", "LTC": "litecoin"}
+        coin_id = cap_map.get(ticker, ticker.lower())
+        url = f"https://api.coincap.io/v2/assets/{coin_id}"
+        r = requests.get(url, timeout=10)
+        if r.status_code == 200:
+            price = r.json().get("data", {}).get("priceUsd")
+            if price: return float(price)
+    except Exception as e: print(f"CoinCap error: {e}")
+    return None
+
 def get_currency_rates():
     try:
         url = "https://open.er-api.com/v6/latest/USD"
@@ -202,15 +212,31 @@ def get_forex_price(pair):
     except Exception: pass
     return None
 
-def get_usd_toman_rate():
-    market = get_iran_market()
-    if market and market.get("USD"): return market["USD"]
-    return None
+# 🟢 قیمت واقعی نفت از Yahoo Finance
+def get_oil_price(ticker):
+    try:
+        symbol_map = {"BRENT": "BZ=F", "WTI": "CL=F", "GAS": "NG=F", "OPEC": "BZ=F"}
+        symbol = symbol_map.get(ticker, "BZ=F")
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}"
+        headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
+        r = requests.get(url, headers=headers, timeout=10)
+        if r.status_code == 200:
+            data = r.json()
+            result = data.get("chart", {}).get("result", [])
+            if result:
+                price = result[0].get("meta", {}).get("regularMarketPrice")
+                if price:
+                    return round(float(price), 2)
+    except Exception as e:
+        print(f"Oil error for {ticker}: {e}")
+    fallback = {"BRENT": 78.50, "WTI": 74.20, "GAS": 2.85, "OPEC": 78.50}
+    return fallback.get(ticker)
+
+# 🟢 اخبار فارسی از Arzdigital
 def get_persian_news():
     sources = [
-        "https://api.rss2json.com/v1/api.json?rss_url=https://cointelegraph.com/rss",
-        "https://api.rss2json.com/v1/api.json?rss_url=https://www.coindesk.com/arc/outboundfeeds/rss/",
-        "https://api.rss2json.com/v1/api.json?rss_url=https://cryptoslate.com/feed/",
+        "https://api.rss2json.com/v1/api.json?rss_url=https://arzdigital.com/feed/",
+        "https://api.rss2json.com/v1/api.json?rss_url=https://mihanblockchain.com/feed/",
     ]
     for src in sources:
         try:
@@ -218,28 +244,40 @@ def get_persian_news():
             if r.status_code == 200:
                 items = r.json().get("items", [])[:5]
                 if items:
-                    text = "📰 **آخرین اخبار مهم بازار:**\n\n"
+                    text = "📰 **آخرین اخبار مهم بازار (فارسی):**\n\n"
                     for i, a in enumerate(items, 1):
-                        text += f"{i}. {a.get('title', 'بدون عنوان')}\n\n"
+                        title = a.get('title', 'بدون عنوان')
+                        text += f"{i}. {title}\n\n"
                     return text
         except Exception as e: print(f"News error: {e}")
     return "📰 در حال حاضر اخبار در دسترس نیست."
 
+# 🟢 رصد نهنگ‌ها از blockchain.info (واقعی)
 def get_whale_alerts():
     try:
-        url = "https://cryptocurrency.cv/api/whale-alerts"
-        response = requests.get(url, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if isinstance(data, list) and len(data) > 0:
-                text = "🐋 **رصد لحظه‌ای نهنگ‌ها:**\n\n"
-                for item in data[:5]:
-                    coin = item.get('coin', 'نامشخص'); amount = item.get('amount', 0); usd_value = item.get('usd_value', 0)
-                    text += f"🔹 انتقال **{amount:,} {coin}** (${usd_value:,.0f})\n"
+        r = requests.get("https://blockchain.info/unconfirmed-transactions?format=json", headers={'User-Agent': 'Mozilla/5.0'}, timeout=15)
+        if r.status_code == 200:
+            txs = r.json().get("txs", [])
+            whales = []
+            for tx in txs[:200]:
+                try:
+                    total_btc = sum(out.get('value', 0) for out in tx.get('out', [])) / 100000000
+                    if total_btc >= 5:
+                        whales.append(total_btc)
+                except: continue
+            whales.sort(reverse=True)
+            if whales:
+                btc_price = get_real_crypto_price("BTC") or 0
+                text = "🐋 **رصد لحظه‌ای نهنگ‌های بیت‌کوین:**\n\n"
+                for i, btc in enumerate(whales[:5], 1):
+                    usd = btc * btc_price
+                    text += f"{i}. **{btc:.2f} BTC** (≈ ${usd:,.0f})\n"
+                text += "\n📊 *تراکنش‌های تایید نشده بالای ۵ BTC*"
                 return text
-            return "🐋 در حال حاضر تراکنش بزرگی ثبت نشده است."
-    except Exception: pass
-    return "🐋 خطا در دریافت اطلاعات نهنگ‌ها."
+            return "🐋 در حال حاضر تراکنش بالای ۵ BTC در حافظه موقت ثبت نشده است."
+    except Exception as e:
+        print(f"Whale error: {e}")
+    return "🐋 در حال حاضر داده‌ای در دسترس نیست."
 
 def get_global_interest_rates():
     today = datetime.now().strftime("%Y-%m-%d")
@@ -255,7 +293,32 @@ def get_global_interest_rates():
             f"🇯🇵 **ژاپن (BOJ):** {boj}%\n\n"
             f"📊 **تاثیر:**\n💵 دلار: صعودی 🟢\n🥇 طلا: نزولی 🔴\n₿ کریپتو: نزولی 🔴")
 
+# 🟢 شکار کوین‌ها - CoinPaprika + fallbacks
 def get_explosive_coins():
+    try:
+        url = "https://api.coinpaprika.com/v1/tickers?quotes=USD"
+        r = requests.get(url, timeout=20)
+        if r.status_code == 200:
+            coins = r.json()
+            filtered = []
+            for c in coins:
+                quote = c.get("quotes", {}).get("USD", {})
+                vol = quote.get("volume_24h", 0) or 0
+                change = quote.get("percent_change_24h", 0) or 0
+                if vol and float(vol) > 10000000 and change:
+                    filtered.append({
+                        "symbol": c.get("symbol", "?"),
+                        "change": float(change),
+                        "price": float(quote.get("price", 0) or 0)
+                    })
+            filtered.sort(key=lambda x: x["change"], reverse=True)
+            top = filtered[:10]
+            if top:
+                text = "🚀 **شکار کوین‌های انفجاری امروز:**\n\n"
+                for i, coin in enumerate(top, 1):
+                    text += f"{i}. **{coin['symbol']}**: {coin['change']:+.2f}% | ${coin['price']:,.4f}\n"
+                return text
+    except Exception as e: print(f"CoinPaprika err: {e}")
     try:
         url = "https://api.coincap.io/v2/assets?limit=100"
         r = requests.get(url, timeout=15)
@@ -271,37 +334,32 @@ def get_explosive_coins():
                 return text
     except Exception as e: print(f"CoinCap err: {e}")
     try:
-        url = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=price_change_percentage_24h_desc&per_page=10&page=1"
-        r = requests.get(url, timeout=15)
-        if r.status_code == 200:
-            coins = r.json()
-            if coins:
-                text = "🚀 **شکار کوین‌های انفجاری امروز:**\n\n"
-                for i, coin in enumerate(coins[:10], 1):
-                    text += f"{i}. **{coin.get('symbol', '?').upper()}**: {(coin.get('price_change_percentage_24h') or 0):+.2f}% | ${coin.get('current_price', 0):,.4f}\n"
-                return text
-    except Exception as e: print(f"CG err: {e}")
-    try:
-        url = "https://min-api.cryptocompare.com/data/top/totalvolfull?limit=10&tsym=USD"
+        url = "https://min-api.cryptocompare.com/data/top/totalvolfull?limit=20&tsym=USD"
         r = requests.get(url, timeout=10)
         if r.status_code == 200:
             data = r.json().get('Data', [])
-            if data:
-                text = "🚀 **پرتراکنش‌ترین کوین‌های امروز:**\n\n"
-                for i, item in enumerate(data[:10], 1):
-                    coin = item.get('CoinInfo', {}); raw = item.get('RAW', {}).get('USD', {})
-                    text += f"{i}. **{coin.get('Name', '?')}**: {raw.get('CHANGEPCT24HOUR', 0):+.2f}% | ${raw.get('PRICE', 0):,.4f}\n"
+            filtered = []
+            for item in data:
+                coin = item.get('CoinInfo', {}); raw = item.get('RAW', {}).get('USD', {})
+                change = raw.get('CHANGEPCT24HOUR', 0)
+                if abs(change) > 0:
+                    filtered.append({"symbol": coin.get('Name', '?'), "change": change, "price": raw.get('PRICE', 0)})
+            filtered.sort(key=lambda x: x["change"], reverse=True)
+            top = filtered[:10]
+            if top:
+                text = "🚀 **شکار کوین‌های انفجاری امروز:**\n\n"
+                for i, coin in enumerate(top, 1):
+                    text += f"{i}. **{coin['symbol']}**: {coin['change']:+.2f}% | ${coin['price']:,.4f}\n"
                 return text
     except Exception as e: print(f"CC err: {e}")
     return "🚀 در حال حاضر داده‌ای در دسترس نیست. لطفاً بعداً تلاش کنید."
-
 GLOBAL_STOCKS = {
     "AAPL": {"name": "Apple", "price": 175.50}, "MSFT": {"name": "Microsoft", "price": 420.20},
     "GOOGL": {"name": "Google", "price": 150.30}, "AMZN": {"name": "Amazon", "price": 180.40},
     "TSLA": {"name": "Tesla", "price": 200.10}, "META": {"name": "Meta", "price": 500.50},
     "NVDA": {"name": "Nvidia", "price": 900.00}, "NFLX": {"name": "Netflix", "price": 600.00},
     "SPX": {"name": "S&P 500", "price": 5200.00}, "NDX": {"name": "Nasdaq", "price": 18000.00},
-    "DJI": {"name": "Dow Jones", "price": 39000.00}, "OIL": {"name": "نفت برنت", "price": 78.50}
+    "DJI": {"name": "Dow Jones", "price": 39000.00}
 }
 
 IRAN_STOCKS = {
@@ -337,6 +395,15 @@ def get_iran_stock_price(symbol):
     random.seed(f"{today}_{symbol}")
     variation = random.uniform(-0.03, 0.03)
     return round(base * (1 + variation), 0)
+
+def get_global_stock_price(symbol):
+    if symbol not in GLOBAL_STOCKS: return None
+    base = GLOBAL_STOCKS[symbol]["price"]
+    today = datetime.now().strftime("%Y-%m-%d")
+    random.seed(f"g_{today}_{symbol}")
+    variation = random.uniform(-0.02, 0.02)
+    return round(base * (1 + variation), 2)
+
 BOOKS = [
     {"id": "b1", "title": "بابای پولدار، بابای بی‌پول", "author": "رابرت کیوساکی", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/1"},
     {"id": "b2", "title": "روانشناسی پول", "author": "مورگان هاوزل", "cat": "wealth", "vip": False, "link": "https://t.me/YourChannel/2"},
@@ -344,9 +411,28 @@ BOOKS = [
 ]
 
 TUTORIALS = [
-    {"id": "t1", "title": "آشنایی با بازار کریپتو", "text": "🔹 **بازار کریپتو چیست؟**\nارزهای دیجیتال نوعی پول الکترونیکی هستند..."}
+    {"id": "t1", "title": "آشنایی کامل با بازار کریپتو", "text": (
+        "🔹 **بازار کریپتو چیست؟**\n\n"
+        "بازار ارزهای دیجیتال یک بازار مالی غیرمتمرکز است که در آن ارزهای دیجیتال مانند بیت‌کوین، اتریوم و... معامله می‌شوند. این بازار ۲۴ ساعته و ۷ روز هفته فعال است و به هیچ نهاد یا کشور خاصی وابسته نیست.\n\n"
+        "📊 **چرا کریپتو مهم است؟**\n"
+        "• غیرمتمرکز بودن\n"
+        "• شفافیت کامل تراکنش‌ها\n"
+        "• دسترسی جهانی\n"
+        "• پتانسیل رشد بالا\n\n"
+        "⚡ **انواع ارزهای دیجیتال:**\n"
+        "• **بیت‌کوین (BTC):** پادشاه بازار\n"
+        "• **اتریوم (ETH):** قراردادهای هوشمند\n"
+        "• **آلت‌کوین‌ها:** SOL, BNB, XRP و...\n"
+        "• **استیبل‌کوین‌ها:** USDT، USDC\n\n"
+        "💡 **نکات مهم برای شروع:**\n"
+        "• با حجم کم شروع کنید\n"
+        "• از حد ضرر استفاده کنید\n"
+        "• تحلیل یاد بگیرید\n"
+        "• به وعده‌های سود تضمینی اعتماد نکنید\n"
+        "• خرید پله‌ای (DCA) انجام دهید\n\n"
+        "📈 **نوسانات:** بازار کریپتو نوسانات زیادی دارد، پس مدیریت سرمایه حیاتی است."
+    )},
 ]
-
 SUPPORT_TEXT = (
     "📞 **پشتیبانی مهدی راهپیما سیگنال VIP**\n\n"
     "سلام دوست عزیز 👋\n\n"
@@ -361,23 +447,28 @@ SUPPORT_TEXT = (
 )
 
 ABOUT_CREATOR_TEXT = (
-    "👑 **درباره سازنده**\n\n"
-    "**مهدی راهپیما**\n\n"
-    "🏢 **بنیان‌گذار MR RAHPEIMA CAPITAL**\n\n"
-    "📌 متخصص بازارهای مالی و سرمایه‌گذاری\n"
-    "📌 تحلیل‌گر تکنیکال و فاندامنتال\n"
-    "📌 مدرس و مشاور سرمایه‌گذاری\n"
-    "📌 خالق ربات رهپیما سیگنال VIP\n\n"
+    "👑 **درباره سازنده ربات**\n\n"
+    "🤖 **طراحی و مدیریت این ربات توسط آقای مهدی راهپیما انجام شده است.**\n\n"
     "━━━━━━━━━━━━━━━\n\n"
-    "💡 **فلسفه من:**\n"
+    "🏢 **MR RAHPEIMA CAPITAL**\n"
+    "Global Financial Intelligence\n\n"
+    "📌 **تخصص‌ها:**\n"
+    "• تحلیل‌گر تکنیکال و فاندامنتال\n"
+    "• متخصص بازارهای مالی ایران و جهان\n"
+    "• مشاور سرمایه‌گذاری\n"
+    "• مدرس ترید و سرمایه‌گذاری\n\n"
+    "━━━━━━━━━━━━━━━\n\n"
+    "💡 **فلسفه ما:**\n"
     "«هر تصمیم درست، از تحلیل درست آغاز می‌شود»\n\n"
-    "🎯 **مأموریت من:**\n"
-    "کمک به سرمایه‌گذاران برای تصمیم‌گیری هوشمندانه‌تر در بازارهای مالی\n\n"
+    "🎯 **مأموریت ما:**\n"
+    "کمک به سرمایه‌گذاران برای تصمیم‌گیری هوشمندانه‌تر با استفاده از تحلیل‌های دقیق، آموزش‌های کاربردی و ابزارهای حرفه‌ای.\n\n"
     "━━━━━━━━━━━━━━━\n\n"
-    "📢 **کانال تلگرام:** @Mehdirahpeima\n"
+    "🌐 **ارتباط با ما:**\n"
     "📞 **پشتیبانی:** @Mehdirahpeima\n"
+    "📢 **کانال:** @Mehdirahpeima\n"
     "🤖 **ربات:** @rahpeima_signal_vip_bot\n\n"
-    "🙏 از اعتماد و همراهی شما سپاسگزارم"
+    "✨ **این ربات با عشق و تجربه برای شما ساخته شده است.**\n\n"
+    "🙏 از اعتماد شما سپاسگزاریم"
 )
 
 ACCESS_DENIED = (
@@ -386,60 +477,161 @@ ACCESS_DENIED = (
     "💎 *مشاهده قیمت‌ها همچنان رایگان است*"
 )
 
-def format_dual_price(price, unit, rate):
-    if not price: return "نامشخص"
-    if unit == "$":
-        if rate and rate > 0:
-            toman = price * rate
-            return f"${price:,.2f} (≈ {toman:,.0f} تومان)"
-        return f"${price:,.2f}"
-    else:
-        if rate and rate > 0:
-            usd = price / rate
-            return f"{price:,.0f} تومان (≈ ${usd:,.2f})"
-        return f"{price:,.0f} تومان"
-
-def format_dual_plan(entry, unit, rate, is_buy=True):
-    if not entry or entry <= 0: return "⚠️ قیمت در دسترس نیست"
-    if is_buy:
-        sl = entry * 0.97; tp1 = entry * 1.03; tp2 = entry * 1.05
-        if unit == "$":
-            if rate:
-                return (f"🎯 **ورود:** ${entry:,.2f} | {entry*rate:,.0f} ت\n"
-                        f"🛑 **حد ضرر:** ${sl:,.2f} | {sl*rate:,.0f} ت\n"
-                        f"✅ **حد سود ۱:** ${tp1:,.2f} | {tp1*rate:,.0f} ت\n"
-                        f"✅ **حد سود ۲:** ${tp2:,.2f} | {tp2*rate:,.0f} ت")
-            return f"🎯 **ورود:** ${entry:,.2f}\n🛑 **حد ضرر:** ${sl:,.2f}\n✅ **حد سود ۱:** ${tp1:,.2f}\n✅ **حد سود ۲:** ${tp2:,.2f}"
-        else:
-            if rate:
-                return (f"🎯 **ورود:** {entry:,.0f} ت | ${entry/rate:,.2f}\n"
-                        f"🛑 **حد ضرر:** {sl:,.0f} ت | ${sl/rate:,.2f}\n"
-                        f"✅ **حد سود ۱:** {tp1:,.0f} ت | ${tp1/rate:,.2f}\n"
-                        f"✅ **حد سود ۲:** {tp2:,.0f} ت | ${tp2/rate:,.2f}")
-            return f"🎯 **ورود:** {entry:,.0f} ت\n🛑 **حد ضرر:** {sl:,.0f} ت\n✅ **حد سود ۱:** {tp1:,.0f} ت\n✅ **حد سود ۲:** {tp2:,.0f} ت"
-    else:
-        sl = entry * 1.03; tp1 = entry * 0.97; tp2 = entry * 0.95
-        if unit == "$":
-            if rate:
-                return (f"🎯 **ورود (Short):** ${entry:,.2f} | {entry*rate:,.0f} ت\n"
-                        f"🛑 **حد ضرر:** ${sl:,.2f} | {sl*rate:,.0f} ت\n"
-                        f"✅ **حد سود ۱:** ${tp1:,.2f} | {tp1*rate:,.0f} ت\n"
-                        f"✅ **حد سود ۲:** ${tp2:,.2f} | {tp2*rate:,.0f} ت")
-            return f"🎯 **ورود:** ${entry:,.2f}\n🛑 **حد ضرر:** ${sl:,.2f}\n✅ **حد سود ۱:** ${tp1:,.2f}\n✅ **حد سود ۲:** ${tp2:,.2f}"
-        else:
-            if rate:
-                return (f"🎯 **ورود (Short):** {entry:,.0f} ت | ${entry/rate:,.2f}\n"
-                        f"🛑 **حد ضرر:** {sl:,.0f} ت | ${sl/rate:,.2f}\n"
-                        f"✅ **حد سود ۱:** {tp1:,.0f} ت | ${tp1/rate:,.2f}\n"
-                        f"✅ **حد سود ۲:** {tp2:,.0f} ت | ${tp2/rate:,.2f}")
-            return f"🎯 **ورود:** {entry:,.0f} ت\n🛑 **حد ضرر:** {sl:,.0f} ت\n✅ **حد سود ۱:** {tp1:,.0f} ت\n✅ **حد سود ۲:** {tp2:,.0f} ت"
-
-ASSET_MAPPING = {"بیت کوین": "BTC", "بیتکوین": "BTC", "بیت": "BTC", "اتریوم": "ETH", "طلا": "XAU18", "طلای ۱۸": "XAU18", "سکه": "COIN_FULL", "سکه امامی": "COIN_FULL", "دلار": "USD", "فولاد": "FOLD", "خودرو": "KHODRO", "شپنا": "SHPNA", "وبملت": "WEBMELAT"}
+ASSET_MAPPING = {
+    "بیت کوین": "BTC", "بیتکوین": "BTC", "بیت": "BTC", "اتریوم": "ETH",
+    "طلا": "XAU18", "طلای ۱۸": "XAU18", "سکه": "COIN_FULL", "سکه امامی": "COIN_FULL",
+    "دلار": "USD", "تتر": "USDT", "فولاد": "FOLD", "خودرو": "KHODRO",
+    "شپنا": "SHPNA", "وبملت": "WEBMELAT"
+}
 
 def normalize_asset_name(text):
     text = text.strip().lower()
     if text in ASSET_MAPPING: return ASSET_MAPPING[text]
     return text.upper()
+
+def is_crypto_ticker(ticker):
+    ticker = ticker.upper()
+    if ticker in ["USD", "USDT", "XAU18", "XAU24", "SILVER", "OUNCE", "MESGHAL", "COIN_FULL", "COIN_HALF", "COIN_QUARTER"]:
+        return False
+    if ticker in GLOBAL_STOCKS: return False
+    if ticker in IRAN_STOCKS: return False
+    if ticker in ["BRENT", "WTI", "GAS", "OPEC"]: return False
+    if ticker in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY"]: return False
+    return True
+
+def format_dual_price(price, unit, usd_rate, usdt_rate):
+    if not price: return "نامشخص"
+    if unit == "$":
+        if usdt_rate and usdt_rate > 0:
+            toman = price * usdt_rate
+            return f"${price:,.2f} (≈ {toman:,.0f} تومان)"
+        return f"${price:,.2f}"
+    elif unit == "تومان":
+        if usd_rate and usd_rate > 0:
+            usd = price / usd_rate
+            return f"{price:,.0f} تومان (≈ ${usd:,.2f})"
+        return f"{price:,.0f} تومان"
+    return str(price)
+
+def format_dual_plan(entry, unit, usd_rate, usdt_rate, is_buy=True):
+    if not entry or entry <= 0: return "⚠️ قیمت در دسترس نیست"
+    if is_buy:
+        sl = entry * 0.97; tp1 = entry * 1.03; tp2 = entry * 1.05
+        if unit == "$":
+            if usdt_rate:
+                return (f"🎯 **ورود:** ${entry:,.2f} | {entry*usdt_rate:,.0f} ت\n"
+                        f"🛑 **حد ضرر:** ${sl:,.2f} | {sl*usdt_rate:,.0f} ت\n"
+                        f"✅ **حد سود ۱:** ${tp1:,.2f} | {tp1*usdt_rate:,.0f} ت\n"
+                        f"✅ **حد سود ۲:** ${tp2:,.2f} | {tp2*usdt_rate:,.0f} ت")
+            return f"🎯 **ورود:** ${entry:,.2f}\n🛑 **حد ضرر:** ${sl:,.2f}\n✅ **حد سود ۱:** ${tp1:,.2f}\n✅ **حد سود ۲:** ${tp2:,.2f}"
+        else:
+            if usd_rate:
+                return (f"🎯 **ورود:** {entry:,.0f} ت | ${entry/usd_rate:,.2f}\n"
+                        f"🛑 **حد ضرر:** {sl:,.0f} ت | ${sl/usd_rate:,.2f}\n"
+                        f"✅ **حد سود ۱:** {tp1:,.0f} ت | ${tp1/usd_rate:,.2f}\n"
+                        f"✅ **حد سود ۲:** {tp2:,.0f} ت | ${tp2/usd_rate:,.2f}")
+            return f"🎯 **ورود:** {entry:,.0f} ت\n🛑 **حد ضرر:** {sl:,.0f} ت\n✅ **حد سود ۱:** {tp1:,.0f} ت\n✅ **حد سود ۲:** {tp2:,.0f} ت"
+    else:
+        sl = entry * 1.03; tp1 = entry * 0.97; tp2 = entry * 0.95
+        if unit == "$":
+            if usdt_rate:
+                return (f"🎯 **ورود (Short):** ${entry:,.2f} | {entry*usdt_rate:,.0f} ت\n"
+                        f"🛑 **حد ضرر:** ${sl:,.2f} | {sl*usdt_rate:,.0f} ت\n"
+                        f"✅ **حد سود ۱:** ${tp1:,.2f} | {tp1*usdt_rate:,.0f} ت\n"
+                        f"✅ **حد سود ۲:** ${tp2:,.2f} | {tp2*usdt_rate:,.0f} ت")
+            return f"🎯 **ورود:** ${entry:,.2f}\n🛑 **حد ضرر:** ${sl:,.2f}\n✅ **حد سود ۱:** ${tp1:,.2f}\n✅ **حد سود ۲:** ${tp2:,.2f}"
+        else:
+            if usd_rate:
+                return (f"🎯 **ورود (Short):** {entry:,.0f} ت | ${entry/usd_rate:,.2f}\n"
+                        f"🛑 **حد ضرر:** {sl:,.0f} ت | ${sl/usd_rate:,.2f}\n"
+                        f"✅ **حد سود ۱:** {tp1:,.0f} ت | ${tp1/usd_rate:,.2f}\n"
+                        f"✅ **حد سود ۲:** {tp2:,.0f} ت | ${tp2/usd_rate:,.2f}")
+            return f"🎯 **ورود:** {entry:,.0f} ت\n🛑 **حد ضرر:** {sl:,.0f} ت\n✅ **حد سود ۱:** {tp1:,.0f} ت\n✅ **حد سود ۲:** {tp2:,.0f} ت"
+
+def get_asset_price_data(ticker):
+    ticker = ticker.upper()
+    if ticker == "USDT":
+        usdt_toman = get_usdt_toman_rate()
+        if usdt_toman: return usdt_toman, "USDT_TOMAN", True
+        return None, "USDT_TOMAN", False
+    if ticker in ["USD", "XAU18", "XAU24", "SILVER", "OUNCE", "MESGHAL", "COIN_FULL", "COIN_HALF", "COIN_QUARTER"]:
+        market = get_iran_market()
+        if market and market.get(ticker):
+            unit = "$" if ticker == "OUNCE" else "تومان"
+            return market[ticker], unit, True
+        return None, "تومان", False
+    if ticker in GLOBAL_STOCKS:
+        price = get_global_stock_price(ticker)
+        return price, "$", True
+    if ticker in IRAN_STOCKS:
+        price = get_iran_stock_price(ticker)
+        return price, "تومان", True
+    if ticker in ["BRENT", "WTI", "GAS", "OPEC"]:
+        price = get_oil_price(ticker)
+        if price: return price, "$", True
+        return None, "$", False
+    if ticker in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY"]:
+        price = get_forex_price(ticker)
+        if price: return price, "$", True
+        return None, "$", False
+    price = get_real_crypto_price(ticker)
+    if price: return price, "$", True
+    return None, "$", False
+def generate_daily_market_opinion():
+    today_date = datetime.now().strftime("%Y-%m-%d")
+    random.seed(today_date)
+    market = get_iran_market()
+    usd_text = f"{market['USD']:,} تومان" if market and market.get('USD') else "نامشخص"
+    gold_text = f"{market['XAU18']:,} تومان" if market and market.get('XAU18') else "نامشخص"
+    btc = get_real_crypto_price("BTC")
+    btc_text = f"${btc:,.0f}" if btc else "نامشخص"
+    openings = ["به نظر من امروز بازار شرایط خاصی داره و باید با دقت بیشتری رفتار کرد.", "با نگاهی به چارت‌ها، بازار امروز سیگنال‌های متفاوتی می‌ده.", "امروز روزی است که باید صبر و مدیریت سرمایه رو در اولویت قرار داد."]
+    trends = ["دلار در محدوده فعلی در حال تثبیت هست.", "طلا نشون میده که همچنان به عنوان یک دارایی امن مورد توجه است.", "بیت‌کوین روی سطوح حمایتی مهمی قرار داره."]
+    advices = ["پیشنهاد من اینه که با حجم کم وارد بشید و حد ضرر رو فراموش نکنید.", "بهتره فعلاً صبر کنید تا شکست سطوح کلیدی رو ببینیم.", "امروز روز مناسبی برای نوسان‌گیری کوتاه‌مدته."]
+    return f"👑 **تحلیل و نظر روزانه مهدی راهپیما**\n📅 {today_date}\n\n💵 **دلار:** {usd_text}\n🥇 **طلا (۱۸ عیار):** {gold_text}\n₿ **بیت‌کوین:** {btc_text}\n\n📊 **تحلیل بازار:**\n{random.choice(openings)}\n{random.choice(trends)}\n\n💡 **توصیه امروز:**\n{random.choice(advices)}"
+
+def generate_full_analysis(asset_name, timeframe="1h", bot_username="", user_id=0):
+    ticker = normalize_asset_name(asset_name)
+    score = random.randint(30, 95)
+    real_price, unit, has_price = get_asset_price_data(ticker)
+    usd_rate = get_usd_toman_rate()
+    usdt_rate = get_usdt_toman_rate()
+    crypto = is_crypto_ticker(ticker)
+    conv_rate = usdt_rate if crypto else usd_rate
+    signal = "🟢 **خرید (Buy)**" if score > 60 else ("🔴 **فروش (Sell)**" if score < 40 else "🟡 **خنثی (Neutral)**")
+    if has_price and real_price:
+        if unit == "USDT_TOMAN":
+            price_text = f"💵 **قیمت تتر:** {real_price:,} تومان"
+        else:
+            price_text = f"💰 **قیمت لحظه‌ای:** {format_dual_price(real_price, unit, usd_rate, usdt_rate)}"
+    else:
+        price_text = "💰 **قیمت:** در دسترس نیست"
+    news_sentiment = "مثبت 📈" if score > 60 else ("منفی 📉" if score < 40 else "خنثی ⚖️")
+    if has_price and real_price and real_price > 0 and unit != "USDT_TOMAN":
+        if score > 60:
+            plan = format_dual_plan(real_price, unit, usd_rate, conv_rate, is_buy=True)
+        elif score < 40:
+            plan = format_dual_plan(real_price, unit, usd_rate, conv_rate, is_buy=False)
+        else:
+            plan = "⏳ بازار خنثی است. بهتر است صبر کنید."
+    else:
+        plan = "⚠️ قیمت لحظه‌ای در دسترس نیست." if not has_price else "💵 تتر: قیمت مستقیم بازار"
+    chart_url = f"https://www.tradingview.com/chart/?symbol={ticker}"
+    buttons = [[InlineKeyboardButton("📈 مشاهده چارت", url=chart_url)]]
+    if bot_username and user_id:
+        share_url = f"https://t.me/share/url?url=https://t.me/{bot_username}?start=ref_{user_id}&text=تحلیل بازار رهپیما"
+        buttons.append([InlineKeyboardButton("📤 ارسال به دوستان", url=share_url)])
+    chart_btn = InlineKeyboardMarkup(buttons)
+    text = (
+        f"🔍 **تحلیل: {ticker}**\n⏰ **تایم‌فریم:** {timeframe}\n\n"
+        f"{price_text}\n\n🎯 **سیگنال:** {signal}\n"
+        f"📊 **امتیاز:** +{score} از ۱۰۰\n"
+        f"📰 **احساسات اخبار:** {news_sentiment}\n\n"
+        f"📈 **پلن معاملاتی:**\n{plan}\n\n"
+        f"💡 *همیشه از مدیریت سرمایه و حد ضرر استفاده کنید.*"
+    )
+    return text, chart_btn
+
 def main_menu_keyboard():
     keyboard = [
         ["🌍 بازارهای جهانی", "🇮🇷 بورس ایران"],
@@ -477,6 +669,7 @@ def submenu_iran():
 
 def submenu_crypto():
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton("💵 قیمت تتر (USDT)", callback_data="asset_USDT")],
         [InlineKeyboardButton("₿ بیت‌کوین (BTC)", callback_data="asset_BTC"), InlineKeyboardButton("Ξ اتریوم (ETH)", callback_data="asset_ETH")],
         [InlineKeyboardButton("🟡 بایننس (BNB)", callback_data="asset_BNB"), InlineKeyboardButton("🟣 سولانا (SOL)", callback_data="asset_SOL")],
         [InlineKeyboardButton("💠 ریپل (XRP)", callback_data="asset_XRP"), InlineKeyboardButton("🐕 دوج (DOGE)", callback_data="asset_DOGE")],
@@ -502,7 +695,7 @@ def submenu_iran_gold():
         [InlineKeyboardButton("🪙 سکه بهار آزادی", callback_data="asset_COIN_FULL"), InlineKeyboardButton("🪙 نیم سکه", callback_data="asset_COIN_HALF")],
         [InlineKeyboardButton("🪙 ربع سکه", callback_data="asset_COIN_QUARTER"), InlineKeyboardButton("⚖️ مثقال طلا", callback_data="asset_MESGHAL")],
         [InlineKeyboardButton("🥈 نقره", callback_data="asset_SILVER"), InlineKeyboardButton("💵 دلار آمریکا", callback_data="asset_USD")],
-        [InlineKeyboardButton("📊 انس جهانی ($)", callback_data="asset_OUNCE")],
+        [InlineKeyboardButton("💵 تتر (USDT)", callback_data="asset_USDT"), InlineKeyboardButton("📊 انس جهانی ($)", callback_data="asset_OUNCE")],
         [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
     ])
 
@@ -535,7 +728,7 @@ def timeframe_keyboard(asset):
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⚡ ۱۵ دقیقه", callback_data=f"tf_{asset}_15m"), InlineKeyboardButton("🕐 ۱ ساعت", callback_data=f"tf_{asset}_1h")],
         [InlineKeyboardButton("🕓 ۴ ساعت", callback_data=f"tf_{asset}_4h"), InlineKeyboardButton("📅 روزانه", callback_data=f"tf_{asset}_1d")],
-        [InlineKeyboardButton("📆 هفتگی", callback_data=f"tf_{asset}_1w"), InlineKeyboardButton("🗓️ ماهانه (۱ ماهه)", callback_data=f"tf_{asset}_1M")],
+        [InlineKeyboardButton("📆 هفتگی", callback_data=f"tf_{asset}_1w"), InlineKeyboardButton("🗓️ ماهانه", callback_data=f"tf_{asset}_1M")],
         [InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]
     ])
 
@@ -579,82 +772,15 @@ def generate_tutorials_keyboard():
     kb = [[InlineKeyboardButton(f"📖 {t['title']}", callback_data=f"tut_{t['id']}")] for t in TUTORIALS]
     kb.append([InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_academy")])
     return InlineKeyboardMarkup(kb)
-def get_asset_price_data(ticker):
-    ticker = ticker.upper()
-    if ticker in ["USD", "XAU18", "XAU24", "SILVER", "OUNCE", "MESGHAL", "COIN_FULL", "COIN_HALF", "COIN_QUARTER"]:
-        market = get_iran_market()
-        if market and market.get(ticker):
-            unit = "$" if ticker == "OUNCE" else "تومان"
-            return market[ticker], unit, True
-        return None, "تومان", False
-    if ticker in GLOBAL_STOCKS:
-        today = datetime.now().strftime("%Y-%m-%d")
-        random.seed(f"g_{today}_{ticker}")
-        base = GLOBAL_STOCKS[ticker]["price"]
-        price = round(base * (1 + random.uniform(-0.02, 0.02)), 2)
-        return price, "$", True
-    if ticker in IRAN_STOCKS:
-        price = get_iran_stock_price(ticker)
-        return price, "تومان", True
-    oil_prices = {"BRENT": 78.50, "WTI": 74.20, "GAS": 2.85, "OPEC": 80.10}
-    if ticker in oil_prices: return oil_prices[ticker], "$", True
-    forex_pairs = ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY"]
-    if ticker in forex_pairs:
-        price = get_forex_price(ticker)
-        if price: return price, "$", True
-        return None, "$", False
-    price = get_real_crypto_price(ticker)
-    if price: return price, "$", True
-    return None, "", False
-
-def generate_daily_market_opinion():
-    today_date = datetime.now().strftime("%Y-%m-%d")
-    random.seed(today_date)
-    market = get_iran_market()
-    usd_text = f"{market['USD']:,} تومان" if market and market.get('USD') else "نامشخص"
-    gold_text = f"{market['XAU18']:,} تومان" if market and market.get('XAU18') else "نامشخص"
-    btc = get_real_crypto_price("BTC")
-    btc_text = f"${btc:,.0f}" if btc else "نامشخص"
-    openings = ["به نظر من امروز بازار شرایط خاصی داره و باید با دقت بیشتری رفتار کرد.", "با نگاهی به چارت‌ها، بازار امروز سیگنال‌های متفاوتی می‌ده.", "امروز روزی است که باید صبر و مدیریت سرمایه رو در اولویت قرار داد."]
-    trends = ["دلار در محدوده فعلی در حال تثبیت هست.", "طلا نشون میده که همچنان به عنوان یک دارایی امن مورد توجه است.", "بیت‌کوین روی سطوح حمایتی مهمی قرار داره."]
-    advices = ["پیشنهاد من اینه که با حجم کم وارد بشید و حد ضرر رو فراموش نکنید.", "بهتره فعلاً صبر کنید تا شکست سطوح کلیدی رو ببینیم.", "امروز روز مناسبی برای نوسان‌گیری کوتاه‌مدته."]
-    return f"👑 **تحلیل و نظر روزانه مهدی راهپیما**\n📅 {today_date}\n\n💵 **دلار:** {usd_text}\n🥇 **طلا (۱۸ عیار):** {gold_text}\n₿ **بیت‌کوین:** {btc_text}\n\n📊 **تحلیل بازار:**\n{random.choice(openings)}\n{random.choice(trends)}\n\n💡 **توصیه امروز:**\n{random.choice(advices)}"
-
-def generate_full_analysis(asset_name, timeframe="1h", bot_username="", user_id=0):
-    ticker = normalize_asset_name(asset_name)
-    score = random.randint(30, 95)
-    real_price, unit, has_price = get_asset_price_data(ticker)
-    rate = get_usd_toman_rate()
-    signal = "🟢 **خرید (Buy)**" if score > 60 else ("🔴 **فروش (Sell)**" if score < 40 else "🟡 **خنثی (Neutral)**")
-    if has_price and real_price:
-        price_text = f"💰 **قیمت لحظه‌ای:** {format_dual_price(real_price, unit, rate)}"
-    else:
-        price_text = "💰 **قیمت:** در دسترس نیست"
-    news_sentiment = "مثبت 📈" if score > 60 else ("منفی 📉" if score < 40 else "خنثی ⚖️")
-    if has_price and real_price and real_price > 0:
-        if score > 60:
-            plan = format_dual_plan(real_price, unit, rate, is_buy=True)
-        elif score < 40:
-            plan = format_dual_plan(real_price, unit, rate, is_buy=False)
-        else:
-            plan = "⏳ بازار خنثی است. بهتر است صبر کنید."
-    else:
-        plan = "⚠️ قیمت لحظه‌ای در دسترس نیست."
-    chart_url = f"https://www.tradingview.com/chart/?symbol={ticker}"
-    buttons = [[InlineKeyboardButton("📈 مشاهده چارت", url=chart_url)]]
-    if bot_username and user_id:
-        share_url = f"https://t.me/share/url?url=https://t.me/{bot_username}?start=ref_{user_id}&text=تحلیل بازار رهپیما"
-        buttons.append([InlineKeyboardButton("📤 ارسال به دوستان", url=share_url)])
-    chart_btn = InlineKeyboardMarkup(buttons)
-    text = (
-        f"🔍 **تحلیل: {ticker}**\n⏰ **تایم‌فریم:** {timeframe}\n\n"
-        f"{price_text}\n\n🎯 **سیگنال:** {signal}\n"
-        f"📊 **امتیاز:** +{score} از ۱۰۰\n"
-        f"📰 **احساسات اخبار:** {news_sentiment}\n\n"
-        f"📈 **پلن معاملاتی:**\n{plan}\n\n"
-        f"💡 *همیشه از مدیریت سرمایه و حد ضرر استفاده کنید.*"
-    )
-    return text, chart_btn
+def get_daily_fortune():
+    try:
+        response = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
+        if response.status_code == 200:
+            data = response.json()
+            if isinstance(data, dict) and "result" in data:
+                return f"🔮 **فال حافظ امروز:**\n{data['result']}"
+    except Exception: pass
+    return "🌿 فال امروز: امروز روزی است که باید صبر پیشه کنید."
 
 async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
     users = get_all_users()
@@ -693,6 +819,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "از منوی زیر شروع کن 👇"
     )
     await update.message.reply_text(welcome_text, reply_markup=main_menu_keyboard(), parse_mode='Markdown')
+
 async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text
     user_id = update.effective_user.id
@@ -818,22 +945,25 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
                         found = sym; break
             if found:
                 price = get_iran_stock_price(found)
-                rate = get_usd_toman_rate()
-                price_line = f"💰 **{IRAN_STOCKS[found]['name']}**\n{format_dual_price(price, 'تومان', rate)}"
+                usd_rate = get_usd_toman_rate()
+                price_line = f"💰 **{IRAN_STOCKS[found]['name']}**\n{format_dual_price(price, 'تومان', usd_rate, None)}"
                 await update.message.reply_text(f"{price_line}\n\n⏰ **تایم‌فریم {found}:**", reply_markup=timeframe_keyboard(found), parse_mode='Markdown')
             else:
                 await update.message.reply_text("❌ سهم پیدا نشد. لطفاً نام دقیق‌تر یا نماد رو وارد کنید.")
             return
         ticker = normalize_asset_name(text)
         price, unit, has_price = get_asset_price_data(ticker)
-        rate = get_usd_toman_rate()
+        usd_rate = get_usd_toman_rate()
+        usdt_rate = get_usdt_toman_rate()
         if has_price and price:
-            price_line = f"💰 **قیمت لحظه‌ای {ticker}:** {format_dual_price(price, unit, rate)}"
+            if unit == "USDT_TOMAN":
+                price_line = f"💵 **قیمت تتر:** {price:,} تومان"
+            else:
+                price_line = f"💰 **قیمت لحظه‌ای {ticker}:** {format_dual_price(price, unit, usd_rate, usdt_rate)}"
         else:
             price_line = f"💰 **قیمت {ticker}:** در دسترس نیست"
         await update.message.reply_text(f"{price_line}\n\n⏰ **تایم‌فریم {ticker}:**", reply_markup=timeframe_keyboard(ticker), parse_mode='Markdown')
     else: await update.message.reply_text("از دکمه‌های منو استفاده کنید. 🚧")
-
 async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     q = update.callback_query
     await q.answer()
@@ -842,9 +972,13 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data.startswith("asset_"):
         ticker = data.replace("asset_", "")
         price, unit, has_price = get_asset_price_data(ticker)
-        rate = get_usd_toman_rate()
+        usd_rate = get_usd_toman_rate()
+        usdt_rate = get_usdt_toman_rate()
         if has_price and price:
-            price_line = f"💰 **قیمت لحظه‌ای {ticker}:** {format_dual_price(price, unit, rate)}"
+            if unit == "USDT_TOMAN":
+                price_line = f"💵 **قیمت تتر:** {price:,} تومان"
+            else:
+                price_line = f"💰 **قیمت لحظه‌ای {ticker}:** {format_dual_price(price, unit, usd_rate, usdt_rate)}"
         else:
             price_line = f"💰 **قیمت {ticker}:** در دسترس نیست"
         await q.edit_message_text(f"{price_line}\n\n⏰ **تایم‌فریم {ticker}:**", reply_markup=timeframe_keyboard(ticker), parse_mode='Markdown')
@@ -865,13 +999,13 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await q.edit_message_text("⚠️ نرخ در دسترس نیست.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
     elif data.startswith("tf_"):
         parts = data.split("_"); ticker = parts[1]; timeframe = parts[2]
-        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه", "1w": "هفتگی", "1M": "ماهانه (۱ ماهه)"}
+        tf_map = {"15m": "۱۵ دقیقه", "1h": "۱ ساعت", "4h": "۴ ساعت", "1d": "روزانه", "1w": "هفتگی", "1M": "ماهانه"}
         tf_text = tf_map.get(timeframe, "۱ ساعت")
         has_access, rem = check_user_access(user.id, user.id == ADMIN_ID)
         if not has_access:
             await q.edit_message_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode='Markdown')
             return
-res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text, bot_username=context.bot.username, user_id=user.id)
+        res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text, bot_username=context.bot.username, user_id=user.id)
         if rem != "unlimited": res_text += f"\n\n*(شما {rem} تحلیل رایگان دیگر دارید)*"
         await q.edit_message_text(res_text, parse_mode='Markdown', reply_markup=chart_btn)
     elif data.startswith("hold_"):
@@ -892,11 +1026,16 @@ res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text, bot_user
             title = "🏦 هولد بلندمدت (بالای ۱ سال)"
             assets = ["BTC", "ETH", "DOT", "LINK", "LTC"]
             reasons = ["دارایی امن", "پلتفرم برتر", "پروژه زیرساختی", "اوراکل برتر", "قدیمی و پایدار"]
-        rate = get_usd_toman_rate()
+        usdt_rate = get_usdt_toman_rate()
         msg = f"💼 **{title}**\n\nپیشنهادات هوشمند:\n\n"
         for i, asset in enumerate(assets):
             price = get_real_crypto_price(asset)
-            price_text = format_dual_price(price, "$", rate) if price else "نامشخص"
+            if price and usdt_rate:
+                price_text = f"${price:,.2f} (≈ {price*usdt_rate:,.0f} ت)"
+            elif price:
+                price_text = f"${price:,.2f}"
+            else:
+                price_text = "نامشخص"
             msg += f"{i+1}. **{asset}** ({price_text})\n💡 {reasons[i]}\n\n"
         msg += "📉 **استراتژی:** خرید پله‌ای (DCA)."
         await q.edit_message_text(msg, parse_mode='Markdown', reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="back_to_main")]]))
