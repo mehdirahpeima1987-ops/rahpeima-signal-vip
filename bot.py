@@ -13,7 +13,6 @@ from flask import Flask
 from telegram import Update, ReplyKeyboardMarkup, InlineKeyboardMarkup, InlineKeyboardButton, KeyboardButton
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
-# ============ تنظیمات اصلی ============
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 ADMIN_ID = 6608071180
 ADMIN_USERNAME = "@Mehdirahpeima"
@@ -33,17 +32,10 @@ PLANS = {
     "3months_intl": {"name": "۳ ماهه (بین‌المللی)", "price": 60, "days": 90, "currency": "تتر (USDT)"}
 }
 
-# ============================================
-# ⚠️ مهم: دیتابیس کاربران (حتماً این فایل را نگه دارید)
-# این فایل شامل تمام اطلاعات کاربران (اشتراک، معرف‌ها، شماره‌ها) است.
-# در آپدیت کد، این فایل NEVER حذف نمی‌شود.
-# بکاپ خودکار: users_db.backup.json
-# ============================================
 DB_FILE = "users_db.json"
 DB_BACKUP = "users_db.backup.json"
 _DB_LOCK = Lock()
-_RATE_LIMIT = {}  # {user_id: [timestamps]}
-
+_RATE_LIMIT = {}
 app_web = Flask(__name__)
 
 @app_web.route('/')
@@ -54,9 +46,7 @@ def run_web():
     port = int(os.environ.get("PORT", 8080))
     app_web.run(host='0.0.0.0', port=port)
 
-# ============ امنیت ============
 def sanitize_md(text):
-    """پاکسازی کاراکترهای خاص Markdown برای جلوگیری از XSS/Injection"""
     if not text:
         return ""
     s = str(text)
@@ -67,7 +57,6 @@ def sanitize_md(text):
     return s
 
 def check_rate_limit(user_id, limit=30, window=60):
-    """محدودکننده نرخ ارسال پیام (ضد اسپم/DoS)"""
     try:
         now = datetime.now().timestamp()
         arr = _RATE_LIMIT.get(user_id, [])
@@ -80,13 +69,6 @@ def check_rate_limit(user_id, limit=30, window=60):
     except Exception:
         return True
 
-def is_valid_callback(data, patterns):
-    """اعتبارسنجی callback_data در برابر الگوهای مجاز"""
-    if not data or len(data) > 100:
-        return False
-    return any(data.startswith(p) for p in patterns)
-
-# ============ دیتابیس (با Lock، Atomic Write و Backup خودکار) ============
 def load_db():
     try:
         if not os.path.exists(DB_FILE):
@@ -852,12 +834,10 @@ HAFEZ_FALLBACK = [
     "روز هجران و شب فرقت یار آخر شد / زدم این فال و گذشت اختر و کار آخر شد",
 ]
 
-SUPPORT_TEXT = (
-    "📞 **پشتیبانی مهدی راهپیما**\n\n"
-    "از اینکه ما را انتخاب کردید از شما متشکریم 🙏\n"
-    "امیدواریم بتوانیم در کنار هم سودهای خوبی به دست بیاوریم.\n\n"
-    "هرگونه مشکل و اختلال در ربات، با پشتیبانی ارتباط برقرار کنید.\n"
-    "پیشاپیش از صبر و شکیبایی شما سپاسگزاریم.\n\n"
+SUPPORT_CONTACT_TEXT = (
+    "💬 **ارتباط با پشتیبانی**\n\n"
+    "در صورت بروز هرگونه مشکلی به پشتیبانی پیام دهید 🙏\n"
+    "از اینکه صبوری می‌کنید سپاسگزاریم 💐\n\n"
     "━━━━━━━━━━━━━━━\n"
     f"💬 **تلگرام:** {ADMIN_USERNAME}\n"
     f"📱 **موبایل:** `{ADMIN_PHONE}`\n"
@@ -900,7 +880,6 @@ ACCESS_DENIED = (
 )
 
 def get_daily_fortune():
-    """فال حافظ تصادفی (از API یا لیست داخلی)"""
     try:
         r = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
         if r.status_code == 200:
@@ -1298,7 +1277,13 @@ def admin_panel_keyboard():
         [InlineKeyboardButton("📊 آمار کاربران", callback_data="admin_stats")],
         [InlineKeyboardButton("👥 مدیریت کاربران", callback_data="admin_manage_users")],
         [InlineKeyboardButton("📢 پیام همگانی", callback_data="admin_broadcast")],
-        [InlineKeyboardButton("👤 درباره سازنده", callback_data="admin_about")],
+        [InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]
+    ])
+
+def support_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("👤 درباره سازنده", callback_data="support_about")],
+        [InlineKeyboardButton("💬 ارتباط با پشتیبانی", callback_data="support_contact")],
         [InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]
     ])
 
@@ -1354,7 +1339,6 @@ def normalize_asset_name(text):
         return ASSET_MAPPING[text]
     return text.upper()
 
-# ============ Navigation Stack (سیستم بازگشت هوشمند) ============
 def get_nav_stack(context):
     return context.user_data.setdefault("nav_stack", [])
 
@@ -1433,7 +1417,6 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
     is_admin = (user_id == ADMIN_ID)
     t = get_t(user_id)
 
-    # امنیت
     if len(text) > 500:
         text = text[:500]
     if not check_rate_limit(user_id):
@@ -1441,13 +1424,11 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     action = detect_menu_key(text)
 
-    # پاک کردن state ها در برخورد با دکمه منو
     if action:
         context.user_data["awaiting_asset"] = None
         context.user_data["state"] = None
         clear_nav(context)
 
-    # ========== مدیریت state ها ==========
     state = context.user_data.get("state")
     if state:
         if state == "broadcast" and is_admin:
@@ -1509,7 +1490,6 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             )
             return
 
-    # ========== دکمه‌های منو (Reply Keyboard) ==========
     if action == "menu_global":
         clear_nav(context); push_nav(context, "menu_global_screen")
         await update.message.reply_text(t["menu_global"], reply_markup=submenu_global())
@@ -1603,7 +1583,11 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             parse_mode="Markdown"
         )
     elif action == "menu_support":
-        await update.message.reply_text(SUPPORT_TEXT, parse_mode="Markdown")
+        clear_nav(context); push_nav(context, "menu_support_screen")
+        await update.message.reply_text(
+            "📞 **پشتیبانی**\n\nلطفاً یکی از گزینه‌های زیر را انتخاب کنید:",
+            reply_markup=support_keyboard()
+        )
     elif action == "menu_opinion":
         ok, _ = check_user_access(user_id, is_admin)
         if not ok:
@@ -1682,7 +1666,6 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
             parse_mode="Markdown"
         )
     else:
-        # اگر کاربر اسم دارایی تایپ کرد، مستقیم قیمت را نشان بده
         ticker = normalize_asset_name(text)
         if ticker and 1 < len(ticker) <= 10 and ticker.isalnum():
             price, unit, has_price, change_pct = get_asset_price_data(ticker)
@@ -1696,16 +1679,13 @@ async def handle_main_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE
                 )
                 return
         await update.message.reply_text(t["unknown"])
-# روترهایی که در Nav Stack قرار نمی‌گیرند
 NO_PUSH_ROUTES = {"nav_back", "search_asset", "search_iran", "admin_manage_users", "admin_broadcast"}
 NO_PUSH_PREFIXES = ("paid_", "approve_", "reject_", "add_", "sub_", "del_", "lang_")
 
 async def _dispatch_route(route, query, context, user, from_nav=False):
-    """رندر کردن یک صفحه بر اساس route (مشترک بین کلیک مستقیم و بازگشت)"""
     t = get_t(user.id)
     is_admin = (user.id == ADMIN_ID)
 
-    # ========== صفحات منو (از Reply Keyboard) ==========
     if route == "menu_global_screen":
         await query.edit_message_text(t["menu_global"], reply_markup=submenu_global())
     elif route == "menu_iran_screen":
@@ -1728,12 +1708,27 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
         await query.edit_message_text("📚 **آکادمی**", reply_markup=academy_categories_keyboard())
     elif route == "menu_lang_screen":
         await query.edit_message_text(t["lang_prompt"], reply_markup=language_keyboard())
+    elif route == "menu_support_screen":
+        await query.edit_message_text(
+            "📞 **پشتیبانی**\n\nلطفاً یکی از گزینه‌های زیر را انتخاب کنید:",
+            reply_markup=support_keyboard()
+        )
+    elif route == "support_about":
+        await query.edit_message_text(
+            get_about_creator_text(),
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]]),
+            parse_mode="Markdown"
+        )
+    elif route == "support_contact":
+        await query.edit_message_text(
+            SUPPORT_CONTACT_TEXT,
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]]),
+            parse_mode="Markdown"
+        )
     elif route == "admin_panel_screen":
         if not is_admin:
             return
         await query.edit_message_text("👑 **پنل مدیریت**", reply_markup=admin_panel_keyboard())
-
-    # ========== دارایی‌ها ==========
     elif route.startswith("asset_"):
         ticker = route.replace("asset_", "")
         price, unit, has_price, ch = get_asset_price_data(ticker)
@@ -1743,7 +1738,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             reply_markup=timeframe_keyboard(ticker),
             parse_mode="Markdown"
         )
-
     elif route.startswith("tf_"):
         parts = route.split("_")
         if len(parts) < 3:
@@ -1758,8 +1752,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             return
         res_text, chart_btn = generate_full_analysis(ticker, timeframe=tf_text, bot_username=context.bot.username, user_id=user.id)
         await query.edit_message_text(res_text, parse_mode="Markdown", reply_markup=chart_btn)
-
-    # ========== هولد ==========
     elif route.startswith("hold_"):
         ok, _ = check_user_access(user.id, is_admin)
         if not ok:
@@ -1791,32 +1783,41 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             msg += f"{i+1}. **{asset}** ({price_text})\n💡 {reasons[i]}\n\n"
         msg += "📉 **استراتژی:** خرید پله‌ای (DCA)."
         await query.edit_message_text(msg, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]]))
-
-    # ========== جستجو ==========
     elif route == "search_asset":
         await query.edit_message_text("🔍 **نام دارایی را تایپ کنید (مثلاً BTC):**")
         context.user_data["awaiting_asset"] = "trade"
     elif route == "search_iran":
         await query.edit_message_text("🔍 **نام سهم یا نماد را تایپ کنید (مثلاً فولاد یا FOLD):**")
         context.user_data["awaiting_asset"] = "iran_search"
-
-    # ========== خرید VIP ==========
     elif route.startswith("buy_"):
         plan_key = route.replace("buy_", "")
         plan = PLANS.get(plan_key)
         if not plan:
             return
+        payment_note = (
+            "📸 **فیش واریزی را به آیدی مدیر ارسال کنید.**\n"
+            "پس از تایید پرداخت، اشتراک شما فعال می‌شود. ✅\n"
+            f"👤 **مدیر:** {ADMIN_USERNAME}"
+        )
         if plan.get("currency") == "تتر (USDT)":
-            txt = f"🌍 **{plan['name']}** - {plan['price']} USDT\n\n💰 **ولت تتر:**\n`{USDT_WALLET}`\n🌐 **شبکه:** {USDT_NETWORK}\n\nپس از واریز:"
+            txt = (
+                f"🌍 **{plan['name']}** - {plan['price']} USDT\n\n"
+                f"💰 **ولت تتر:**\n`{USDT_WALLET}`\n"
+                f"🌐 **شبکه:** {USDT_NETWORK}\n\n"
+                f"{payment_note}"
+            )
         else:
-            txt = f"📅 **{plan['name']}** - {plan['price']:,} تومان\n\n💳 **کارت:**\n`{CARD_NUMBER}`\nبه نام: {CARD_OWNER}\n\nپس از واریز:"
+            txt = (
+                f"📅 **{plan['name']}** - {plan['price']:,} تومان\n\n"
+                f"💳 **کارت:**\n`{CARD_NUMBER}`\n"
+                f"به نام: {CARD_OWNER}\n\n"
+                f"{payment_note}"
+            )
         k = InlineKeyboardMarkup([
             [InlineKeyboardButton("✅ پرداخت کردم", callback_data=f"paid_{plan_key}")],
             [InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]
         ])
         await query.edit_message_text(txt, reply_markup=k, parse_mode="Markdown")
-
-    # ========== اکشن‌های پرداخت/ادمین ==========
     elif route.startswith("paid_"):
         plan_key = route.replace("paid_", "")
         plan = PLANS.get(plan_key)
@@ -1829,7 +1830,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             reply_markup=admin_approve_keyboard(user.id, plan_key),
             parse_mode="Markdown"
         )
-
     elif route.startswith("approve_"):
         if not is_admin:
             return
@@ -1848,13 +1848,11 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             await context.bot.send_message(chat_id=int(target_id), text="🎉 اشتراک VIP فعال شد!")
         except Exception:
             pass
-
     elif route.startswith("reject_"):
         if not is_admin:
             return
         target_id = route.replace("reject_", "")
         await query.edit_message_text(f"❌ درخواست {target_id} رد شد.")
-
     elif route.startswith("add_"):
         if not is_admin:
             return
@@ -1885,7 +1883,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             await query.edit_message_text(f"✅ {days} روز اضافه شد.\nانقضا: {new_exp}", reply_markup=user_manage_keyboard(target_id))
         else:
             await query.edit_message_text("❌ کاربر پیدا نشد.")
-
     elif route.startswith("sub_"):
         if not is_admin:
             return
@@ -1907,7 +1904,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
                 await query.edit_message_text(f"✅ {days} روز کم شد.\nانقضا: {new_exp}", reply_markup=user_manage_keyboard(target_id))
             except Exception:
                 pass
-
     elif route.startswith("del_"):
         if not is_admin:
             return
@@ -1920,8 +1916,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             db[target_id]["usage"] = 10
             save_db(db)
             await query.edit_message_text("🗑️ اشتراک حذف شد.", reply_markup=user_manage_keyboard(target_id))
-
-    # ========== پنل ادمین ==========
     elif route == "admin_stats":
         if not is_admin:
             return
@@ -1937,24 +1931,20 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
                 except Exception:
                     pass
         await query.edit_message_text(f"📊 **آمار**\n\n👥 کاربران: {total}\n👑 VIP فعال: {active}", reply_markup=admin_panel_keyboard())
-
     elif route == "admin_manage_users":
         if not is_admin:
             return
         context.user_data["state"] = "manage_user"
         await query.edit_message_text("👥 **آیدی کاربر یا شماره موبایل را تایپ کنید:**")
-
     elif route == "admin_broadcast":
         if not is_admin:
             return
         context.user_data["state"] = "broadcast"
         await query.edit_message_text("📢 **متن پیام همگانی:**")
-
     elif route == "admin_about":
         if not is_admin:
             return
         await query.edit_message_text(get_about_creator_text(), reply_markup=admin_panel_keyboard(), parse_mode="Markdown")
-
     elif route.startswith("admin_user_"):
         if not is_admin:
             return
@@ -1970,8 +1960,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
                 reply_markup=user_manage_keyboard(target_id),
                 parse_mode="Markdown"
             )
-
-    # ========== آکادمی ==========
     elif route.startswith("cat_"):
         ok, _ = check_user_access(user.id, is_admin)
         if not ok:
@@ -1980,14 +1968,12 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
         cat = route.replace("cat_", "")
         titles = {"wealth": "💰 ثروت", "trading": "📈 ترید", "crypto": "₿ کریپتو", "stocks": "🏢 سهام"}
         await query.edit_message_text(f"📚 **کتاب‌های {titles.get(cat, '')}**\n\n🔒 VIP | 🆓 رایگان", reply_markup=generate_books_keyboard(cat))
-
     elif route == "tutorials":
         ok, _ = check_user_access(user.id, is_admin)
         if not ok:
             await query.edit_message_text(ACCESS_DENIED, reply_markup=vip_plans_keyboard(), parse_mode="Markdown")
             return
         await query.edit_message_text("🎓 **آموزش‌ها:**", reply_markup=generate_tutorials_keyboard())
-
     elif route.startswith("book_"):
         ok, _ = check_user_access(user.id, is_admin)
         if not ok:
@@ -2014,7 +2000,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
                 ]),
                 parse_mode="Markdown"
             )
-
     elif route.startswith("tut_"):
         ok, _ = check_user_access(user.id, is_admin)
         if not ok:
@@ -2028,8 +2013,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
                 reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]]),
                 parse_mode="Markdown"
             )
-
-    # ========== واحد پول ==========
     elif route.startswith("cur_"):
         cur_code = route.replace("cur_", "")
         rates = get_currency_rates()
@@ -2045,11 +2028,8 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
             await query.edit_message_text(text, parse_mode="Markdown", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]]))
         else:
             await query.edit_message_text("⚠️ نرخ در دسترس نیست.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="nav_back")]]))
-
     elif route == "submenu_coins":
         await query.edit_message_text("💎 **سکه‌های بورسی و قدیمی**\n\nانتخاب کنید:", reply_markup=submenu_coins())
-
-    # ========== زبان ==========
     elif route.startswith("lang_"):
         lang = route.replace("lang_", "")
         if lang in ["fa", "en", "ar"]:
@@ -2062,7 +2042,6 @@ async def _dispatch_route(route, query, context, user, from_nav=False):
                 pass
 
 async def go_back(query, context, user):
-    """بازگشت یک سطح به عقب با استفاده از Nav Stack"""
     stack = context.user_data.get("nav_stack", [])
     if stack:
         stack.pop()
@@ -2081,24 +2060,15 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await q.answer()
     data = q.data
     user = q.from_user
-
-    # اعتبارسنجی
     if not data or len(data) > 120:
         return
-
-    # Rate Limit
     if not check_rate_limit(user.id, limit=40, window=60):
         return
-
-    # Back Navigation
     if data == "nav_back":
         await go_back(q, context, user)
         return
-
-    # Push به nav stack (به جز اکشن‌ها)
     if data not in NO_PUSH_ROUTES and not any(data.startswith(p) for p in NO_PUSH_PREFIXES):
         push_nav(context, data)
-
     try:
         await _dispatch_route(data, q, context, user)
     except Exception as e:
@@ -2108,11 +2078,9 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
 async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
-    """پیام صبح‌بخیر زیبا با قیمت‌ها و فال حافظ"""
     users = get_all_users()
     if not users:
         return
-
     try:
         m = get_iran_market()
         usd = f"{m['USD']:,} تومان" if m and m.get("USD") else "نامشخص"
@@ -2120,7 +2088,6 @@ async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
         coin = f"{m['COIN_EMAMI']:,} تومان" if m and m.get("COIN_EMAMI") else "نامشخص"
     except Exception:
         usd = gold = coin = "نامشخص"
-
     try:
         btc = get_real_crypto_price("BTC")
         usdt = get_usdt_toman_rate()
@@ -2132,9 +2099,7 @@ async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
             btc_text = "نامشخص"
     except Exception:
         btc_text = "نامشخص"
-
     fortune = get_daily_fortune()
-
     morning_messages = [
         "🌅 **صبح زیبای تو پر از انرژی و خبرهای خوب باد!**\nامروز روز توست، بدرخش ✨",
         "☀️ **سلام صبح بخیر!**\nامروز روزی پر از برکت و سود در انتظار توست 💰",
@@ -2144,7 +2109,6 @@ async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
         "🌅 **صبح‌ت زیبا!**\nامروز هم فرصت‌های جدیدی در انتظارت هست، قدرش رو بدون ✨",
     ]
     morning = random.choice(morning_messages)
-
     for u in users:
         try:
             share_link = f"https://t.me/{context.bot.username}?start=ref_{u}"
