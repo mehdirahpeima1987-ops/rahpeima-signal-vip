@@ -13,6 +13,7 @@ from flask import Flask
 from telegram import Update, ReplyKeyboardMarkup, InlineKeyboardMarkup, InlineKeyboardButton, KeyboardButton
 from telegram.ext import Application, CommandHandler, MessageHandler, CallbackQueryHandler, filters, ContextTypes
 
+# ============ تنظیمات اصلی ============
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 ADMIN_ID = 6608071180
 ADMIN_USERNAME = "@Mehdirahpeima"
@@ -32,10 +33,17 @@ PLANS = {
     "3months_intl": {"name": "۳ ماهه (بین‌المللی)", "price": 60, "days": 90, "currency": "تتر (USDT)"}
 }
 
+# ============================================
+# ⚠️ مهم: دیتابیس کاربران (حتماً این فایل را نگه دارید)
+# این فایل شامل تمام اطلاعات کاربران (اشتراک، معرف‌ها، شماره‌ها) است.
+# در آپدیت کد، این فایل NEVER حذف نمی‌شود.
+# بکاپ خودکار: users_db.backup.json
+# ============================================
 DB_FILE = "users_db.json"
 DB_BACKUP = "users_db.backup.json"
 _DB_LOCK = Lock()
-_RATE_LIMIT = {}
+_RATE_LIMIT = {}  # {user_id: [timestamps]}
+
 app_web = Flask(__name__)
 
 @app_web.route('/')
@@ -46,7 +54,9 @@ def run_web():
     port = int(os.environ.get("PORT", 8080))
     app_web.run(host='0.0.0.0', port=port)
 
+# ============ امنیت ============
 def sanitize_md(text):
+    """پاکسازی کاراکترهای خاص Markdown برای جلوگیری از XSS/Injection"""
     if not text:
         return ""
     s = str(text)
@@ -57,6 +67,7 @@ def sanitize_md(text):
     return s
 
 def check_rate_limit(user_id, limit=30, window=60):
+    """محدودکننده نرخ ارسال پیام (ضد اسپم/DoS)"""
     try:
         now = datetime.now().timestamp()
         arr = _RATE_LIMIT.get(user_id, [])
@@ -69,6 +80,13 @@ def check_rate_limit(user_id, limit=30, window=60):
     except Exception:
         return True
 
+def is_valid_callback(data, patterns):
+    """اعتبارسنجی callback_data در برابر الگوهای مجاز"""
+    if not data or len(data) > 100:
+        return False
+    return any(data.startswith(p) for p in patterns)
+
+# ============ دیتابیس (با Lock، Atomic Write و Backup خودکار) ============
 def load_db():
     try:
         if not os.path.exists(DB_FILE):
@@ -834,10 +852,12 @@ HAFEZ_FALLBACK = [
     "روز هجران و شب فرقت یار آخر شد / زدم این فال و گذشت اختر و کار آخر شد",
 ]
 
-SUPPORT_CONTACT_TEXT = (
-    "💬 **ارتباط با پشتیبانی**\n\n"
-    "در صورت بروز هرگونه مشکلی به پشتیبانی پیام دهید 🙏\n"
-    "از اینکه صبوری می‌کنید سپاسگزاریم 💐\n\n"
+SUPPORT_TEXT = (
+    "📞 **پشتیبانی مهدی راهپیما**\n\n"
+    "از اینکه ما را انتخاب کردید از شما متشکریم 🙏\n"
+    "امیدواریم بتوانیم در کنار هم سودهای خوبی به دست بیاوریم.\n\n"
+    "هرگونه مشکل و اختلال در ربات، با پشتیبانی ارتباط برقرار کنید.\n"
+    "پیشاپیش از صبر و شکیبایی شما سپاسگزاریم.\n\n"
     "━━━━━━━━━━━━━━━\n"
     f"💬 **تلگرام:** {ADMIN_USERNAME}\n"
     f"📱 **موبایل:** `{ADMIN_PHONE}`\n"
@@ -880,6 +900,7 @@ ACCESS_DENIED = (
 )
 
 def get_daily_fortune():
+    """فال حافظ تصادفی (از API یا لیست داخلی)"""
     try:
         r = requests.get("https://api.codebazan.ir/fortune/", timeout=5)
         if r.status_code == 200:
@@ -2078,9 +2099,11 @@ async def handle_callbacks(update: Update, context: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
 async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
+    """پیام صبح‌بخیر زیبا با قیمت‌ها و فال حافظ"""
     users = get_all_users()
     if not users:
         return
+
     try:
         m = get_iran_market()
         usd = f"{m['USD']:,} تومان" if m and m.get("USD") else "نامشخص"
@@ -2088,6 +2111,7 @@ async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
         coin = f"{m['COIN_EMAMI']:,} تومان" if m and m.get("COIN_EMAMI") else "نامشخص"
     except Exception:
         usd = gold = coin = "نامشخص"
+
     try:
         btc = get_real_crypto_price("BTC")
         usdt = get_usdt_toman_rate()
@@ -2099,7 +2123,9 @@ async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
             btc_text = "نامشخص"
     except Exception:
         btc_text = "نامشخص"
+
     fortune = get_daily_fortune()
+
     morning_messages = [
         "🌅 **صبح زیبای تو پر از انرژی و خبرهای خوب باد!**\nامروز روز توست، بدرخش ✨",
         "☀️ **سلام صبح بخیر!**\nامروز روزی پر از برکت و سود در انتظار توست 💰",
@@ -2109,6 +2135,7 @@ async def daily_broadcast(context: ContextTypes.DEFAULT_TYPE):
         "🌅 **صبح‌ت زیبا!**\nامروز هم فرصت‌های جدیدی در انتظارت هست، قدرش رو بدون ✨",
     ]
     morning = random.choice(morning_messages)
+
     for u in users:
         try:
             share_link = f"https://t.me/{context.bot.username}?start=ref_{u}"
